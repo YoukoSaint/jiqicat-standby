@@ -476,7 +476,8 @@
       <div class="conv-list" id="conv-list"></div>
 
       <div class="btn-row" style="margin-top:12px;">
-        <button class="btn primary" id="btn-preview-work" type="button">🎬 立即全屏预览（干活态）</button>
+        <button class="btn primary" id="btn-preview-work" type="button">🎬 预览干活态</button>
+        <button class="btn" id="btn-preview-chill" type="button">🐾 预览纯屏保态</button>
         <button class="btn success" id="btn-preview-done" type="button">🎉 预览完工态</button>
         <button class="btn" id="btn-ai-now" type="button">✨ 立即生成 AI 台词</button>
         <button class="btn danger" id="btn-dismiss" type="button" style="display:none;">⏹ 关闭全屏</button>
@@ -490,6 +491,14 @@
       </div>
 
       <div class="form-grid">
+        <!-- Show when idle highlight toggle -->
+        <div class="field-row" style="padding:11px 13px;border-radius:12px;background:linear-gradient(135deg, rgba(129,140,248,0.12), rgba(236,72,153,0.09));border:1px solid rgba(129,140,248,0.28);">
+          <div>
+            <div class="lbl">🐾 没干活时也让猫猫顶屏幕上（纯屏保模式）</div>
+            <div class="hint">开启后，即使没有任何 Antigravity 对话在干活，键鼠空闲到时间猫猫也会自动上屏值班</div>
+          </div>
+          <div class="switch" id="toggle-show-when-idle" role="switch" aria-checked="false" tabindex="0"></div>
+        </div>
         <!-- Idle threshold -->
         <div class="field">
           <div class="field-row">
@@ -601,6 +610,7 @@
       const el = (id) => document.getElementById(id);
       const modeBadge = el('mode-badge');
       const toggleEnabled = el('toggle-enabled');
+      const toggleShowWhenIdle = el('toggle-show-when-idle');
       const toggleLockCat = el('toggle-lock-cat');
       const toggleAutoClose = el('toggle-auto-close');
       const statActive = el('stat-active');
@@ -659,6 +669,8 @@
         const act = s.activity || {};
 
         toggleEnabled.classList.toggle('on', Boolean(cfg.enabled));
+        toggleShowWhenIdle.classList.toggle('on', Boolean(cfg.showWhenIdle));
+        toggleShowWhenIdle.setAttribute('aria-checked', String(Boolean(cfg.showWhenIdle)));
         toggleLockCat.classList.toggle('on', Boolean(cfg.lockActiveModelCat));
         toggleAutoClose.classList.toggle('on', Boolean(cfg.autoCloseOnDone));
 
@@ -666,13 +678,21 @@
           modeBadge.textContent = '已暂停';
           modeBadge.className = 'badge';
         } else if (s.mode === 'STANDBY_WORKING') {
-          modeBadge.textContent = s.manualPreview ? '全屏预览中' : '全屏待机中';
+          modeBadge.textContent = s.manualPreview ? '干活态预览中' : '全屏干活待机中';
+          modeBadge.className = 'badge standby';
+        } else if (s.mode === 'STANDBY_CHILL') {
+          modeBadge.textContent = s.manualPreview ? '纯屏保预览中' : '猫猫纯屏保值班中';
           modeBadge.className = 'badge standby';
         } else if (s.mode === 'STANDBY_DONE') {
           modeBadge.textContent = '全屏完工提示中';
           modeBadge.className = 'badge done';
         } else {
-          modeBadge.textContent = act.activeCount > 0 ? '监控中 · 干活倒计时' : '待机监控中';
+          modeBadge.textContent =
+            act.activeCount > 0
+              ? '监控中 · 干活倒计时'
+              : cfg.showWhenIdle
+                ? '监控中 · 纯屏保倒计时'
+                : '待机监控中';
           modeBadge.className = 'badge live';
         }
 
@@ -760,6 +780,15 @@
         savePatch({ enabled: !latestState.config.enabled }, latestState.config.enabled ? '已暂停自动待机' : '已开启自动待机');
       });
 
+      toggleShowWhenIdle.addEventListener('click', () => {
+        if (!latestState) return;
+        const nextVal = !latestState.config.showWhenIdle;
+        savePatch(
+          { showWhenIdle: nextVal },
+          nextVal ? '🐾 已开启：没干活时猫猫也会顶屏幕上' : '已关闭：仅在 Antigravity 干活时弹出',
+        );
+      });
+
       toggleLockCat.addEventListener('click', () => {
         if (!latestState) return;
         savePatch({ lockActiveModelCat: !latestState.config.lockActiveModelCat });
@@ -788,7 +817,16 @@
       el('btn-preview-work').addEventListener('click', async () => {
         try {
           await apiPost('/api/preview/start', { mode: 'STANDBY_WORKING' });
-          showToast('已打开全屏预览（动键鼠或按 Esc 退出）');
+          showToast('已打开干活态全屏预览（动键鼠或按 Esc 退出）');
+        } catch (err) {
+          showToast(`预览失败：${err.message}`);
+        }
+      });
+
+      el('btn-preview-chill').addEventListener('click', async () => {
+        try {
+          await apiPost('/api/preview/start', { mode: 'STANDBY_CHILL' });
+          showToast('已打开纯屏保待机预览（动键鼠或按 Esc 退出）');
         } catch (err) {
           showToast(`预览失败：${err.message}`);
         }

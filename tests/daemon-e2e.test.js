@@ -136,6 +136,21 @@ test('E2E daemon + hook subprocess + token auth + idle trigger + done retention 
     st = daemon.buildFullState();
     assert.equal(st.mode, 'IDLE');
     assert.equal(st.window.isOpen, false);
+
+    // 5. Enable showWhenIdle -> even with activeCount=0, idle >= 5 mins enters STANDBY_CHILL and opens fullscreen
+    const enableChill = await fetch(`${baseUrl}/api/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-sidecar-token': token },
+      body: JSON.stringify({ showWhenIdle: true }),
+    });
+    assert.equal(enableChill.status, 200);
+    await new Promise((r) => setTimeout(r, 550)); // wait past 500ms cooldown
+    daemon.idleMonitor.setMockIdleMs(305000);
+    daemon.tick();
+    st = daemon.buildFullState();
+    assert.equal(st.mode, 'STANDBY_CHILL');
+    assert.equal(st.window.isOpen, true);
+    assert.ok(st.chillSpeechPools && st.chillSpeechPools.neon.length > 0);
   } finally {
     await daemon.stop();
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -129,3 +129,53 @@ test('manual preview starts immediately even when disabled or idle=0, and exits 
   assert.equal(r3.mode, MODES.IDLE);
   assert.equal(r3.exitedStandby, true);
 });
+
+test('showWhenIdle enters STANDBY_CHILL with no active work, upgrades to STANDBY_WORKING when work starts, and wakes on input', () => {
+  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200, cooldownMs: 3000 });
+
+  // No active work + showWhenIdle=true + idle >= 5 mins -> STANDBY_CHILL
+  const r1 = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 0,
+    idleMs: 300000,
+    idleThresholdMs: 300000,
+    showWhenIdle: true,
+    nowMs: 10000,
+  });
+  assert.equal(r1.mode, MODES.STANDBY_CHILL);
+  assert.equal(r1.enteredStandby, true);
+
+  // While chilling, a conversation starts working -> upgrades cleanly to STANDBY_WORKING
+  const r2 = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 1,
+    idleMs: 320000,
+    idleThresholdMs: 300000,
+    showWhenIdle: true,
+    nowMs: 30000,
+  });
+  assert.equal(r2.mode, MODES.STANDBY_WORKING);
+  assert.equal(r2.enteredStandby, false);
+
+  // User moves mouse -> exits cleanly to IDLE
+  const r3 = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 0,
+    idleMs: 100,
+    idleThresholdMs: 300000,
+    showWhenIdle: true,
+    nowMs: 35000,
+  });
+  assert.equal(r3.mode, MODES.IDLE);
+  assert.equal(r3.exitedStandby, true);
+});
+
+test('disabling showWhenIdle while in STANDBY_CHILL dismisses cleanly', () => {
+  const sm = new StandbyStateMachine({ launchGraceMs: 0 });
+  sm.evaluate({ enabled: true, activeWorkCount: 0, idleMs: 300000, idleThresholdMs: 300000, showWhenIdle: true, nowMs: 1000 });
+  assert.equal(sm.mode, MODES.STANDBY_CHILL);
+
+  const r = sm.evaluate({ enabled: true, activeWorkCount: 0, idleMs: 310000, idleThresholdMs: 300000, showWhenIdle: false, nowMs: 5000 });
+  assert.equal(r.mode, MODES.IDLE);
+  assert.equal(r.exitedStandby, true);
+});

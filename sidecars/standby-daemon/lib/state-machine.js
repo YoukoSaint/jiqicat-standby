@@ -4,6 +4,7 @@ const MODES = Object.freeze({
   IDLE: 'IDLE',
   STANDBY_WORKING: 'STANDBY_WORKING',
   STANDBY_DONE: 'STANDBY_DONE',
+  STANDBY_CHILL: 'STANDBY_CHILL',
 });
 
 /**
@@ -34,7 +35,11 @@ class StandbyStateMachine {
 
   startManualPreview(nowMs = Date.now(), previewMode = MODES.STANDBY_WORKING) {
     this.manualPreview = true;
-    this.previewMode = previewMode === MODES.STANDBY_DONE ? MODES.STANDBY_DONE : MODES.STANDBY_WORKING;
+    const valid =
+      previewMode === MODES.STANDBY_DONE || previewMode === MODES.STANDBY_CHILL
+        ? previewMode
+        : MODES.STANDBY_WORKING;
+    this.previewMode = valid;
     const prevMode = this.mode;
     this.mode = this.previewMode;
     this.enteredStandbyAt = nowMs;
@@ -62,7 +67,15 @@ class StandbyStateMachine {
     };
   }
 
-  evaluate({ enabled, activeWorkCount, idleMs, idleThresholdMs, autoCloseOnDone = false, nowMs = Date.now() }) {
+  evaluate({
+    enabled,
+    activeWorkCount,
+    idleMs,
+    idleThresholdMs,
+    showWhenIdle = false,
+    autoCloseOnDone = false,
+    nowMs = Date.now(),
+  }) {
     const prevMode = this.mode;
     const inStandby = prevMode !== MODES.IDLE;
     const inGrace = inStandby && nowMs - this.enteredStandbyAt < this.launchGraceMs;
@@ -95,16 +108,29 @@ class StandbyStateMachine {
     }
 
     if (prevMode === MODES.IDLE) {
-      if (activeWorkCount > 0 && idleMs >= idleThresholdMs && nowMs >= this.cooldownUntilMs) {
-        this.mode = MODES.STANDBY_WORKING;
-        this.enteredStandbyAt = nowMs;
-        return {
-          prevMode,
-          mode: this.mode,
-          enteredStandby: true,
-          exitedStandby: false,
-          becameDone: false,
-        };
+      if (idleMs >= idleThresholdMs && nowMs >= this.cooldownUntilMs) {
+        if (activeWorkCount > 0) {
+          this.mode = MODES.STANDBY_WORKING;
+          this.enteredStandbyAt = nowMs;
+          return {
+            prevMode,
+            mode: this.mode,
+            enteredStandby: true,
+            exitedStandby: false,
+            becameDone: false,
+          };
+        }
+        if (showWhenIdle) {
+          this.mode = MODES.STANDBY_CHILL;
+          this.enteredStandbyAt = nowMs;
+          return {
+            prevMode,
+            mode: this.mode,
+            enteredStandby: true,
+            exitedStandby: false,
+            becameDone: false,
+          };
+        }
       }
       return {
         prevMode,
@@ -115,9 +141,25 @@ class StandbyStateMachine {
       };
     }
 
-    // Currently in STANDBY_WORKING or STANDBY_DONE: wake up on user input once past launch grace
+    // Currently in STANDBY_WORKING / STANDBY_DONE / STANDBY_CHILL: wake up on user input once past launch grace
     if (!inGrace && idleMs < this.wakeupThresholdMs) {
       return this.dismiss(nowMs);
+    }
+
+    if (prevMode === MODES.STANDBY_CHILL) {
+      if (activeWorkCount > 0) {
+        this.mode = MODES.STANDBY_WORKING;
+        return {
+          prevMode,
+          mode: this.mode,
+          enteredStandby: false,
+          exitedStandby: false,
+          becameDone: false,
+        };
+      }
+      if (!showWhenIdle) {
+        return this.dismiss(nowMs);
+      }
     }
 
     if (prevMode === MODES.STANDBY_WORKING && activeWorkCount === 0) {

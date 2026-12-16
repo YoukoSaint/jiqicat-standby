@@ -200,9 +200,11 @@ function createStandbyDaemon(options = {}) {
     const activity = activityStore.getSummary(now);
     const sm = stateMachine.getSnapshot();
     const isDone = sm.mode === MODES.STANDBY_DONE;
-    const workingSpeechPools = speechEngine.getSpeechPools(activity, false);
-    const doneSpeechPools = speechEngine.getSpeechPools(activity, true);
-    const speechPools = isDone ? doneSpeechPools : workingSpeechPools;
+    const isChill = sm.mode === MODES.STANDBY_CHILL;
+    const workingSpeechPools = speechEngine.getSpeechPools(activity, 'working');
+    const doneSpeechPools = speechEngine.getSpeechPools(activity, 'done');
+    const chillSpeechPools = speechEngine.getSpeechPools(activity, 'chill');
+    const speechPools = isDone ? doneSpeechPools : isChill ? chillSpeechPools : workingSpeechPools;
 
     return {
       mode: sm.mode,
@@ -217,6 +219,7 @@ function createStandbyDaemon(options = {}) {
       speechPools,
       workingSpeechPools,
       doneSpeechPools,
+      chillSpeechPools,
       serverTime: now,
     };
   }
@@ -269,8 +272,8 @@ function createStandbyDaemon(options = {}) {
   function applyTransition(transition, activity) {
     if (transition.enteredStandby) {
       windowManager.open(getStandbyUrl('fullscreen=1'));
-      if (stateMachine.mode === MODES.STANDBY_WORKING) {
-        speechEngine.maybeRefreshAiSpeech(activity).catch(() => {});
+      if (stateMachine.mode === MODES.STANDBY_WORKING || stateMachine.mode === MODES.STANDBY_CHILL) {
+        speechEngine.maybeRefreshAiSpeech(activity, { isChill: stateMachine.mode === MODES.STANDBY_CHILL }).catch(() => {});
       }
     } else if (transition.exitedStandby) {
       windowManager.close().catch(() => {});
@@ -294,14 +297,20 @@ function createStandbyDaemon(options = {}) {
       activeWorkCount: activity.activeCount,
       idleMs,
       idleThresholdMs: cfg.idleThresholdSec * 1000,
+      showWhenIdle: cfg.showWhenIdle,
       autoCloseOnDone: cfg.autoCloseOnDone,
       nowMs: now,
     });
 
     applyTransition(transition, activity);
 
-    if (stateMachine.mode === MODES.STANDBY_WORKING && !stateMachine.manualPreview && activity.activeCount > 0) {
-      speechEngine.maybeRefreshAiSpeech(activity).catch(() => {});
+    if (
+      !stateMachine.manualPreview &&
+      (stateMachine.mode === MODES.STANDBY_WORKING || stateMachine.mode === MODES.STANDBY_CHILL)
+    ) {
+      speechEngine
+        .maybeRefreshAiSpeech(activity, { isChill: stateMachine.mode === MODES.STANDBY_CHILL })
+        .catch(() => {});
     }
 
     broadcastState(false);
@@ -452,7 +461,10 @@ function createStandbyDaemon(options = {}) {
       }
 
       if (pathname === '/api/preview/start') {
-        const previewMode = body.mode === MODES.STANDBY_DONE ? MODES.STANDBY_DONE : MODES.STANDBY_WORKING;
+        const previewMode =
+          body.mode === MODES.STANDBY_DONE || body.mode === MODES.STANDBY_CHILL
+            ? body.mode
+            : MODES.STANDBY_WORKING;
         const transition = stateMachine.startManualPreview(Date.now(), previewMode);
         applyTransition(transition, activityStore.getSummary());
         sendJson(res, { ok: true, mode: stateMachine.mode, url: getStandbyUrl('fullscreen=1') });

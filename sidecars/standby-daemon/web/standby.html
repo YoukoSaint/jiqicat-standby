@@ -153,6 +153,15 @@
     .done-check { display: none; font-size: 14px; }
     .status-pill.is-done .done-check { display: inline; }
 
+    .status-pill.is-chill {
+      border-color: rgba(129, 140, 248, 0.45);
+      background: rgba(99, 102, 241, 0.14);
+      color: #c7d2fe;
+    }
+    .status-pill.is-chill .eq-bars { display: none; }
+    .chill-moon { display: none; font-size: 13px; }
+    .status-pill.is-chill .chill-moon { display: inline; }
+
     /* Center 4-cat switcher */
     .cat-switcher {
       display: inline-flex;
@@ -865,6 +874,7 @@
             <span class="eq-bar"></span>
           </span>
           <span class="done-check">✓</span>
+          <span class="chill-moon">☾</span>
           <span id="top-status-text">正在干活中 · WORKING</span>
         </div>
       </div>
@@ -1005,6 +1015,7 @@
       let slideDurationMs = 6000;
       let slideStartedAt = performance.now();
       let isDoneMode = FORCE_MODE === 'STANDBY_DONE';
+      let isChillMode = FORCE_MODE === 'STANDBY_CHILL';
       let lineCursors = { carbon: 0, argon: 0, hydrogen: 0, neon: 0 };
       let typeTimer = null;
       let dismissing = false;
@@ -1102,24 +1113,33 @@
         });
       }
 
-      let lastMarqueeDoneFlag = null;
-      function renderMarquee(doneFlag) {
-        if (lastMarqueeDoneFlag === doneFlag) return;
-        lastMarqueeDoneFlag = doneFlag;
+      let lastMarqueeKind = null;
+      function renderMarquee(doneFlag, chillFlag) {
+        const kind = doneFlag ? 'done' : chillFlag ? 'chill' : 'working';
+        if (lastMarqueeKind === kind) return;
+        lastMarqueeKind = kind;
 
-        const items = doneFlag
-          ? [
-              { text: '🎉 ANTIGRAVITY 所有对话已干完活 · 请动动键鼠回来验收', avatar: cats[3].mini },
-              { text: 'MISSION COMPLETE · 极其猫小队全员待命', avatar: cats[0].mini },
-              { text: 'GEMINI 4 CARBON · ARGON · HYDROGEN · NEON · READY', avatar: cats[1].mini },
-              { text: '成果已稳稳放入对话窗口 · 轻触键盘或鼠标立即返回', avatar: cats[2].mini },
-            ]
-          : [
-              { text: 'ANTIGRAVITY 正在全速干活中 · 请安心摸鱼', avatar: cats[1].mini },
-              { text: 'GEMINI 4 CARBON · ARGON · HYDROGEN · NEON', avatar: cats[2].mini },
-              { text: '极其猫小队全员在线 · VIBE CODING IN PROGRESS', avatar: cats[3].mini },
-              { text: '请勿打扰 · FULLSCREEN LOOP STANDBY', avatar: cats[0].mini },
-            ];
+        const items =
+          kind === 'done'
+            ? [
+                { text: '🎉 ANTIGRAVITY 所有对话已干完活 · 请动动键鼠回来验收', avatar: cats[3].mini },
+                { text: 'MISSION COMPLETE · 极其猫小队全员待命', avatar: cats[0].mini },
+                { text: 'GEMINI 4 CARBON · ARGON · HYDROGEN · NEON · READY', avatar: cats[1].mini },
+                { text: '成果已稳稳放入对话窗口 · 轻触键盘或鼠标立即返回', avatar: cats[2].mini },
+              ]
+            : kind === 'chill'
+              ? [
+                  { text: 'ANTIGRAVITY 纯屏保待机中 · 极其猫小队替你守屏幕', avatar: cats[1].mini },
+                  { text: 'GEMINI 4 CARBON · ARGON · HYDROGEN · NEON', avatar: cats[2].mini },
+                  { text: '当前无任务在跑 · 猫猫们正在悠闲摸鱼值班', avatar: cats[3].mini },
+                  { text: '轻动鼠标或按任意键立即返回桌面', avatar: cats[0].mini },
+                ]
+              : [
+                  { text: 'ANTIGRAVITY 正在全速干活中 · 请安心摸鱼', avatar: cats[1].mini },
+                  { text: 'GEMINI 4 CARBON · ARGON · HYDROGEN · NEON', avatar: cats[2].mini },
+                  { text: '极其猫小队全员在线 · VIBE CODING IN PROGRESS', avatar: cats[3].mini },
+                  { text: '请勿打扰 · FULLSCREEN LOOP STANDBY', avatar: cats[0].mini },
+                ];
 
         const makeGroup = () => {
           const g = document.createElement('div');
@@ -1140,15 +1160,35 @@
 
       function pickSpeechItem(catId) {
         const pools = liveState
-          ? (isDoneMode ? (liveState.doneSpeechPools || liveState.speechPools) : (liveState.workingSpeechPools || liveState.speechPools))
+          ? (isDoneMode
+              ? (liveState.doneSpeechPools || liveState.speechPools)
+              : isChillMode
+                ? (liveState.chillSpeechPools || liveState.speechPools)
+                : (liveState.workingSpeechPools || liveState.speechPools))
           : null;
         const pool = pools && Array.isArray(pools[catId]) && pools[catId].length > 0 ? pools[catId] : null;
         if (!pool) {
           const fallbacks = {
-            carbon: isDoneMode ? '🎉 架构与推理全部收工啦！快回来验收吧~' : '正在深度推理、拆解方案与重构核心架构...',
-            argon: isDoneMode ? '🎉 排障与校验全部通过！随时等你检阅！' : '正在扫描代码库、定位隐患并精准修复中...',
-            hydrogen: isDoneMode ? '🎉 极速交付完成！成果已经乖乖摆在对话框里~' : '正在极速响应、流式生成代码与文档中...',
-            neon: isDoneMode ? '🎉 所有 Antigravity 对话已全部干完活！欢迎验收！' : '正在全力编排多任务、冲刺交付最终成果...',
+            carbon: isDoneMode
+              ? '🎉 架构与推理全部收工啦！快回来验收吧~'
+              : isChillMode
+                ? '现在没有对话在干活，碳碳猫先帮你守着屏幕发会儿呆喵...'
+                : '正在深度推理、拆解方案与重构核心架构...',
+            argon: isDoneMode
+              ? '🎉 排障与校验全部通过！随时等你检阅！'
+              : isChillMode
+                ? '护目镜待机休眠中~ 代码库风平浪静，随时待命排障！'
+                : '正在扫描代码库、定位隐患并精准修复中...',
+            hydrogen: isDoneMode
+              ? '🎉 极速交付完成！成果已经乖乖摆在对话框里~'
+              : isChillMode
+                ? '现在闲着也是闲着，氢氢猫出来帮你暖暖屏幕喵~'
+                : '正在极速响应、流式生成代码与文档中...',
+            neon: isDoneMode
+              ? '🎉 所有 Antigravity 对话已全部干完活！欢迎验收！'
+              : isChillMode
+                ? '当前没有任务在跑，极其猫小队先替你占领桌面！'
+                : '正在全力编排多任务、冲刺交付最终成果...',
           };
           return { text: fallbacks[catId] || '正在全速干活中...', source: 'script' };
         }
@@ -1244,21 +1284,31 @@
 
       function syncModeAndMeta(state) {
         const wasDone = isDoneMode;
+        const wasChill = isChillMode;
         const nextDone = FORCE_MODE ? FORCE_MODE === 'STANDBY_DONE' : state.mode === 'STANDBY_DONE';
+        const nextChill = FORCE_MODE ? FORCE_MODE === 'STANDBY_CHILL' : state.mode === 'STANDBY_CHILL';
         isDoneMode = nextDone;
+        isChillMode = nextChill;
         document.body.classList.toggle('is-done', isDoneMode);
         topStatusPill.classList.toggle('is-done', isDoneMode);
+        topStatusPill.classList.toggle('is-chill', !isDoneMode && isChillMode);
 
         const activeCount = state.activity ? state.activity.activeCount : 0;
         const wsName = (state.activity && state.activity.primaryWorkspace) || 'Gemini workspace';
 
-        metaWorkspace.textContent = wsName;
+        metaWorkspace.textContent = isChillMode ? 'Standby Desk' : wsName;
         if (isDoneMode) {
           topStatusText.textContent = '已干完活 · READY';
           topRightPill.textContent = 'ALL TASKS COMPLETE · 动动键鼠返回';
           cardEyebrow.textContent = 'ALL MISSIONS COMPLETE // READY FOR REVIEW';
           dialogStateLabel.textContent = 'READY ✓';
           metaBranch.textContent = 'All Done';
+        } else if (isChillMode) {
+          topStatusText.textContent = '摸鱼待机中 · STANDBY';
+          topRightPill.textContent = 'CHILL STANDBY · 猫猫值班中';
+          cardEyebrow.textContent = 'GEMINI 4 SQUAD // IDLE COMPANION';
+          dialogStateLabel.textContent = 'STANDBY';
+          metaBranch.textContent = 'Idle Watch';
         } else {
           topStatusText.textContent = activeCount > 1 ? `正在干活中 (${activeCount} 线程) · WORKING` : '正在干活中 · WORKING';
           topRightPill.textContent = 'VIBE CODING · 请勿打扰';
@@ -1271,10 +1321,10 @@
           slideDurationMs = Math.max(3, state.config.slideDurationSec) * 1000;
         }
 
-        renderMarquee(isDoneMode);
+        renderMarquee(isDoneMode, isChillMode);
 
-        // If transitioning into DONE mode, immediately switch speech to celebration text
-        if (wasDone !== isDoneMode) {
+        // If transitioning between working / chill / done, immediately refresh speech
+        if (wasDone !== isDoneMode || wasChill !== isChillMode) {
           const speech = pickSpeechItem(cats[currentIdx].id);
           startTypewriter(speech.text, speech.source);
           const cat = cats[currentIdx];
@@ -1420,7 +1470,7 @@
       requestAnimationFrame(renderParticles);
 
       // Connect SSE + initial fetch
-      renderMarquee(isDoneMode);
+      renderMarquee(isDoneMode, isChillMode);
       applyCatVisuals(cats[currentIdx]);
       requestAnimationFrame(tickLoop);
 

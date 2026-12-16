@@ -7,6 +7,7 @@ const { atomicWriteJson, readJsonSafe } = require('./paths');
 const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
   idleThresholdSec: 300,
+  showWhenIdle: false,
   speechMode: 'hybrid', // 'hybrid' | 'script' | 'ai'
   aiIntervalSec: 60,
   aiModel: 'flash_lite',
@@ -32,6 +33,7 @@ function sanitizeConfig(raw, base = DEFAULT_CONFIG) {
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : base.enabled,
     idleThresholdSec: clampNum(src.idleThresholdSec, 3, 7200, base.idleThresholdSec),
+    showWhenIdle: typeof src.showWhenIdle === 'boolean' ? src.showWhenIdle : base.showWhenIdle,
     speechMode: VALID_SPEECH_MODES.has(src.speechMode) ? src.speechMode : base.speechMode,
     aiIntervalSec: clampNum(src.aiIntervalSec, 20, 600, base.aiIntervalSec),
     aiModel: VALID_AI_MODELS.has(src.aiModel) ? src.aiModel : base.aiModel,

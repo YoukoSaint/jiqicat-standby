@@ -20,10 +20,11 @@ Sidecar 运行信息位于：
 
 常用端点（所有 `POST` 请求需带 Header `x-sidecar-token: <token>`，若 `token` 非空）：
 
-- `GET /api/state`：查询当前状态机模式（`IDLE` / `STANDBY_WORKING` / `STANDBY_DONE`）、键鼠空闲毫秒数、活跃对话列表和全部配置。
+- `GET /api/state`：查询当前状态机模式（`IDLE` / `STANDBY_WORKING` / `STANDBY_CHILL` / `STANDBY_DONE`）、键鼠空闲毫秒数、活跃对话列表和全部配置。
 - `POST /api/config`：增量更新配置，支持字段：
   - `enabled` (`boolean`)
   - `idleThresholdSec` (`number`，默认 `300`，可设 `10` 快速测试)
+  - `showWhenIdle` (`boolean`，默认 `false`；设为 `true` 时即使没有 Antigravity 对话干活，键鼠空闲到时间也会弹出猫猫纯屏保)
   - `speechMode` (`"hybrid"` | `"script"` | `"ai"`)
   - `aiModel` (`"flash_lite"` | `"flash"` | `"pro"`)
   - `aiIntervalSec` (`number`，默认 `60`)

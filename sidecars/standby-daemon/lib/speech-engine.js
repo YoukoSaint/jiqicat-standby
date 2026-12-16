@@ -191,13 +191,16 @@ class SpeechEngine {
     return { ...this.lastStatus, inFlight: this.inFlight };
   }
 
-  buildPrompt(activitySummary, customStyle) {
+  buildPrompt(activitySummary, customStyle, isChill = false) {
     const ws = activitySummary.primaryWorkspace || 'Gemini workspace';
     const tool = activitySummary.primaryToolLabel || '深度思考推理';
     const count = activitySummary.activeCount || 1;
     const elapsed = activitySummary.elapsedLabel || '几分钟';
     const task = activitySummary.primaryTaskHint || '自动化编码与方案推进';
     const styleLine = customStyle ? `\n用户额外风格偏好：${customStyle}` : '';
+    const contextLine = isChill
+      ? `当前实况上下文：主人暂时离开电脑，目前没有 Antigravity 对话在干活，四只猫猫正在屏幕上悠闲暖屏值班、互相闲聊吐槽等主人回来。${styleLine}`
+      : `当前 Antigravity 实况上下文：工作区「${ws}」，活跃对话 ${count} 个，已运行 ${elapsed}，最新动作「${tool}」，任务主题「${task}」。${styleLine}`;
 
     return [
       INTERNAL_CHATTER_MARKER,
@@ -205,7 +208,7 @@ class SpeechEngine {
       '【严格要求】',
       '1. 绝对不要调用任何工具，也不要读写任何文件，直接一步回复。',
       '2. 只输出一个合法 JSON 对象，不要输出任何额外解释文字或 Markdown 标题。',
-      '3. JSON 必须包含四个键："carbon"、"argon"、"hydrogen"、"neon"，每个键对应包含 2 句中文台词的数组（每句 16~38 字，可爱、有赛博猫猫感、贴合当前工作进展，可偶尔用“喵”或轻松摸鱼吐槽）。',
+      '3. JSON 必须包含四个键："carbon"、"argon"、"hydrogen"、"neon"，每个键对应包含 2 句中文台词的数组（每句 16~38 字，可爱、有赛博猫猫感、贴合当前状态，可偶尔用“喵”或轻松摸鱼吐槽）。',
       '',
       '四只猫人设：',
       '- carbon（碳碳猫·暗夜架构师）：冷静深沉、爱聊架构推理与方案拆解',
@@ -213,17 +216,21 @@ class SpeechEngine {
       '- hydrogen（氢氢猫·轻盈极速喵）：活泼元气、主打超低延迟光速写代码',
       '- neon（氖氖猫·霓虹全能王）：统筹大局、多任务总控与成果冲刺',
       '',
-      `当前 Antigravity 实况上下文：工作区「${ws}」，活跃对话 ${count} 个，已运行 ${elapsed}，最新动作「${tool}」，任务主题「${task}」。${styleLine}`,
+      contextLine,
       '',
       '输出格式示例：{"carbon":["...","..."],"argon":["...","..."],"hydrogen":["...","..."],"neon":["...","..."]}',
     ].join('\n');
   }
 
-  getSpeechPools(activitySummary, isDone = false) {
+  getSpeechPools(activitySummary, kind = 'working') {
+    const modeKind = kind === true ? 'done' : kind === false ? 'working' : kind;
+    const isDone = modeKind === 'done';
+    const isChill = modeKind === 'chill';
     const cfg = this.configStore.getConfig();
     const scriptsDoc = this.configStore.getScripts();
     const packs = (scriptsDoc && scriptsDoc.packs) || {};
-    const activePack = packs[cfg.scriptPack] || packs.default || Object.values(packs)[0] || { working: {}, done: {} };
+    const activePack = packs[cfg.scriptPack] || packs.default || Object.values(packs)[0] || { working: {}, done: {}, chill: {} };
+    const defaultPack = (this.configStore.defaultScripts && this.configStore.defaultScripts.packs && this.configStore.defaultScripts.packs.default) || {};
 
     const vars = {
       workspace: activitySummary.primaryWorkspace || 'Gemini workspace',
@@ -234,7 +241,16 @@ class SpeechEngine {
     };
 
     const pools = {};
-    const section = isDone ? (activePack.done || {}) : (activePack.working || {});
+    const section = isDone
+      ? (activePack.done || defaultPack.done || {})
+      : isChill
+        ? (activePack.chill || defaultPack.chill || {})
+        : (activePack.working || {});
+
+    const aiMatchesKind =
+      this.aiCache &&
+      this.aiCache.lines &&
+      ((isChill && this.aiCache.kind === 'chill') || (!isChill && this.aiCache.kind !== 'chill'));
 
     for (const id of CAT_IDS) {
       const scriptLines = (Array.isArray(section[id]) ? section[id] : [])
@@ -242,7 +258,7 @@ class SpeechEngine {
         .filter(Boolean);
 
       const aiLines =
-        !isDone && this.aiCache && this.aiCache.lines && Array.isArray(this.aiCache.lines[id])
+        !isDone && aiMatchesKind && Array.isArray(this.aiCache.lines[id])
           ? this.aiCache.lines[id].filter((s) => typeof s === 'string' && s.trim())
           : [];
 
@@ -266,7 +282,16 @@ class SpeechEngine {
       }
 
       if (pools[id].length === 0) {
-        pools[id] = [{ text: isDone ? '🎉 活干完啦！动动键鼠回来验收吧~' : '正在全速干活中，请安心摸鱼...', source: 'script' }];
+        pools[id] = [
+          {
+            text: isDone
+              ? '🎉 活干完啦！动动键鼠回来验收吧~'
+              : isChill
+                ? '现在没有任务在跑，极其猫小队替你守屏幕喵~'
+                : '正在全速干活中，请安心摸鱼...',
+            source: 'script',
+          },
+        ];
       }
     }
 
@@ -275,6 +300,7 @@ class SpeechEngine {
 
   async maybeRefreshAiSpeech(activitySummary, options = {}) {
     const force = Boolean(options.force);
+    const isChill = Boolean(options.isChill);
     const cfg = this.configStore.getConfig();
     if (!force && cfg.speechMode === 'script') return { skipped: true, reason: 'script_mode' };
     if (this.inFlight) return { skipped: true, reason: 'in_flight' };
@@ -295,7 +321,7 @@ class SpeechEngine {
     if (typeof this.onUpdated === 'function') this.onUpdated();
 
     try {
-      const prompt = this.buildPrompt(activitySummary, cfg.aiStylePrompt);
+      const prompt = this.buildPrompt(activitySummary, cfg.aiStylePrompt, isChill);
       let convId = this.chatterSession.conversationId || '';
       let transcriptPath = convId
         ? path.join(this.appDataDir, 'brain', convId, '.system_generated', 'logs', 'transcript.jsonl')
@@ -365,6 +391,7 @@ class SpeechEngine {
         lines: parsed,
         generatedAt: Date.now(),
         model: cfg.aiModel,
+        kind: isChill ? 'chill' : 'working',
         workspace: activitySummary.primaryWorkspace || '',
       };
       atomicWriteJson(this.files.aiCachePath, this.aiCache);
