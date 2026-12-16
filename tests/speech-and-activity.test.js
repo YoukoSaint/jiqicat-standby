@@ -1,0 +1,142 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const { getDataFiles, atomicWriteJson } = require('../sidecars/standby-daemon/lib/paths');
+const { ConfigStore } = require('../sidecars/standby-daemon/lib/config-store');
+const { ActivityStore } = require('../sidecars/standby-daemon/lib/activity-store');
+const {
+  SpeechEngine,
+  renderTemplate,
+  parseAiLinesFromText,
+} = require('../sidecars/standby-daemon/lib/speech-engine');
+
+function makeTempDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+test('renderTemplate substitutes workspace, tool, activeCount, and elapsed cleanly', () => {
+  const out = renderTemplate('正在 {{workspace}} 执行「{{tool}}」，共 {{activeCount}} 个对话（{{elapsed}}）', {
+    workspace: 'my-repo',
+    tool: '运行终端命令',
+    activeCount: '2',
+    elapsed: '3 分钟',
+  });
+  assert.equal(out, '正在 my-repo 执行「运行终端命令」，共 2 个对话（3 分钟）');
+});
+
+test('parseAiLinesFromText parses raw JSON, fenced JSON, and prose-wrapped JSON', () => {
+  const fenced = '好的喵：\n```json\n{"carbon":["架构推演中"],"argon":["抓虫中"],"hydrogen":["光速写码"],"neon":["总控推进"]}\n```';
+  const parsed = parseAiLinesFromText(fenced);
+  assert.deepEqual(parsed.carbon, ['架构推演中']);
+  assert.deepEqual(parsed.neon, ['总控推进']);
+
+  assert.equal(parseAiLinesFromText('not json at all'), null);
+});
+
+test('ActivityStore filters out internal chatter conversation ID and heals stale sessions', () => {
+  const tmp = makeTempDir('jiqicat-act-');
+  try {
+    const files = getDataFiles(tmp);
+    atomicWriteJson(files.chatterSessionPath, { conversationId: 'internal-chatter-id', archived: true });
+    const store = new ActivityStore(files, { staleTimeoutSec: 120 });
+
+    const now = 1000000;
+    store.ingestHookEvent({
+      conversationId: 'internal-chatter-id',
+      status: 'running',
+      workspaceName: 'should-ignore',
+      updatedAt: now,
+    });
+    assert.equal(store.getSummary(now).activeCount, 0);
+
+    store.ingestHookEvent({
+      conversationId: 'user-conv-1',
+      status: 'running',
+      modelName: 'Gemini 4 Carbon',
+      workspaceName: 'quantum-app',
+      lastTool: 'edit_file',
+      startedAt: now - 65000,
+      updatedAt: now,
+    });
+    const sum = store.getSummary(now);
+    assert.equal(sum.activeCount, 1);
+    assert.equal(sum.primaryWorkspace, 'quantum-app');
+    assert.equal(sum.primaryModelCat, 'carbon');
+    assert.equal(sum.primaryToolLabel, '修改代码文件');
+
+    // Past staleTimeoutSec (120s) -> auto healed to idle
+    const staleSum = store.getSummary(now + 130000);
+    assert.equal(staleSum.activeCount, 0);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('SpeechEngine generates AI lines via mocked agentapi + transcript.jsonl and interleaves in hybrid mode', async () => {
+  const tmp = makeTempDir('jiqicat-speech-');
+  const fakeAppData = makeTempDir('jiqicat-appdata-');
+  try {
+    const files = getDataFiles(tmp);
+    const configStore = new ConfigStore(files);
+    configStore.updateConfig({ speechMode: 'hybrid', aiIntervalSec: 20, aiModel: 'flash_lite' });
+
+    const fakeConvId = '11111111-2222-3333-4444-555555555555';
+    const transcriptDir = path.join(fakeAppData, 'brain', fakeConvId, '.system_generated', 'logs');
+    fs.mkdirSync(transcriptDir, { recursive: true });
+
+    const engine = new SpeechEngine(files, configStore, {
+      appDataDir: fakeAppData,
+      runAgentApiFn: async (args) => {
+        assert.equal(args[0], 'new-conversation');
+        // Write simulated planner JSON response to transcript.jsonl
+        const entry = {
+          step_index: 1,
+          type: 'PLANNER_RESPONSE',
+          content: JSON.stringify({
+            carbon: ['碳碳猫实时台词：正在重构核心模块喵！'],
+            argon: ['氩氩猫实时台词：扫描通过零隐患！'],
+            hydrogen: ['氢氢猫实时台词：流式代码光速输出中！'],
+            neon: ['氖氖猫实时台词：全线冲刺准备验收啦！'],
+          }),
+        };
+        fs.writeFileSync(path.join(transcriptDir, 'transcript.jsonl'), `${JSON.stringify(entry)}\n`, 'utf-8');
+        return { ok: true, data: { conversationId: fakeConvId }, raw: fakeConvId };
+      },
+    });
+
+    const summary = {
+      activeCount: 1,
+      primaryWorkspace: 'demo-proj',
+      primaryToolLabel: '修改代码文件',
+      elapsedLabel: '2 分钟',
+      primaryTaskHint: '优化动画效果',
+    };
+
+    const res = await engine.maybeRefreshAiSpeech(summary, { force: true, waitTimeoutMs: 3000 });
+    assert.equal(res.ok, true);
+
+    // Hybrid pools should start with AI line then script line
+    const pools = engine.getSpeechPools(summary, false);
+    assert.equal(pools.carbon[0].source, 'ai');
+    assert.match(pools.carbon[0].text, /碳碳猫实时台词/);
+    assert.equal(pools.carbon[1].source, 'script');
+
+    // Script-only mode excludes AI lines
+    configStore.updateConfig({ speechMode: 'script' });
+    const scriptPools = engine.getSpeechPools(summary, false);
+    assert.ok(scriptPools.carbon.every((item) => item.source === 'script'));
+
+    // Done mode uses celebration script lines
+    configStore.updateConfig({ speechMode: 'hybrid' });
+    const donePools = engine.getSpeechPools(summary, true);
+    assert.ok(donePools.neon[0].text.includes('干完活') || donePools.neon[0].text.includes('验收'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(fakeAppData, { recursive: true, force: true });
+  }
+});

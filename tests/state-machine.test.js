@@ -1,0 +1,131 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { StandbyStateMachine, MODES } = require('../sidecars/standby-daemon/lib/state-machine');
+
+test('stays IDLE if no active conversation even when idle exceeds 5 minutes', () => {
+  const sm = new StandbyStateMachine();
+  const res = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 0,
+    idleMs: 400000,
+    idleThresholdMs: 300000,
+    nowMs: 10000,
+  });
+  assert.equal(res.mode, MODES.IDLE);
+  assert.equal(res.enteredStandby, false);
+});
+
+test('stays IDLE if working but idle time is under 5 minutes', () => {
+  const sm = new StandbyStateMachine();
+  const res = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 2,
+    idleMs: 299999,
+    idleThresholdMs: 300000,
+    nowMs: 10000,
+  });
+  assert.equal(res.mode, MODES.IDLE);
+  assert.equal(res.enteredStandby, false);
+});
+
+test('enters STANDBY_WORKING when working and idle >= 5 mins, then switches to STANDBY_DONE when work completes', () => {
+  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200, cooldownMs: 3000 });
+
+  // Enter standby at t=10000
+  const r1 = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 1,
+    idleMs: 300000,
+    idleThresholdMs: 300000,
+    nowMs: 10000,
+  });
+  assert.equal(r1.mode, MODES.STANDBY_WORKING);
+  assert.equal(r1.enteredStandby, true);
+
+  // During 2s launch grace, even idleMs=0 does not dismiss prematurely
+  const rGrace = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 1,
+    idleMs: 100,
+    idleThresholdMs: 300000,
+    nowMs: 11000,
+  });
+  assert.equal(rGrace.mode, MODES.STANDBY_WORKING);
+  assert.equal(rGrace.exitedStandby, false);
+
+  // All work finishes while user is still away -> STANDBY_DONE (keeps fullscreen!)
+  const rDone = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 0,
+    idleMs: 360000,
+    idleThresholdMs: 300000,
+    autoCloseOnDone: false,
+    nowMs: 70000,
+  });
+  assert.equal(rDone.mode, MODES.STANDBY_DONE);
+  assert.equal(rDone.becameDone, true);
+  assert.equal(rDone.exitedStandby, false);
+
+  // If another conversation resumes working while user still away -> back to STANDBY_WORKING
+  const rResume = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 1,
+    idleMs: 370000,
+    idleThresholdMs: 300000,
+    nowMs: 80000,
+  });
+  assert.equal(rResume.mode, MODES.STANDBY_WORKING);
+  assert.equal(rResume.enteredStandby, false);
+
+  // User moves mouse -> instant exit to IDLE with cooldown
+  const rWake = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 1,
+    idleMs: 200,
+    idleThresholdMs: 300000,
+    nowMs: 85000,
+  });
+  assert.equal(rWake.mode, MODES.IDLE);
+  assert.equal(rWake.exitedStandby, true);
+
+  // Cooldown prevents re-entry within 3s even if idleMs jumps
+  const rCool = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 1,
+    idleMs: 400000,
+    idleThresholdMs: 300000,
+    nowMs: 86500,
+  });
+  assert.equal(rCool.mode, MODES.IDLE);
+});
+
+test('autoCloseOnDone exits standby immediately when all work finishes if user enabled that option', () => {
+  const sm = new StandbyStateMachine();
+  sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 300000, idleThresholdMs: 300000, nowMs: 1000 });
+  const r = sm.evaluate({
+    enabled: true,
+    activeWorkCount: 0,
+    idleMs: 350000,
+    idleThresholdMs: 300000,
+    autoCloseOnDone: true,
+    nowMs: 50000,
+  });
+  assert.equal(r.mode, MODES.IDLE);
+  assert.equal(r.exitedStandby, true);
+});
+
+test('manual preview starts immediately even when disabled or idle=0, and exits on user input after grace', () => {
+  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200 });
+  const r1 = sm.startManualPreview(5000, MODES.STANDBY_DONE);
+  assert.equal(r1.mode, MODES.STANDBY_DONE);
+  assert.equal(r1.enteredStandby, true);
+
+  const r2 = sm.evaluate({ enabled: false, activeWorkCount: 0, idleMs: 0, idleThresholdMs: 300000, nowMs: 6000 });
+  assert.equal(r2.mode, MODES.STANDBY_DONE);
+
+  const r3 = sm.evaluate({ enabled: false, activeWorkCount: 0, idleMs: 50, idleThresholdMs: 300000, nowMs: 8000 });
+  assert.equal(r3.mode, MODES.IDLE);
+  assert.equal(r3.exitedStandby, true);
+});
