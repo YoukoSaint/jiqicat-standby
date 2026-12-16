@@ -169,6 +169,7 @@ test('E2E daemon + hook subprocess + token auth + idle trigger + done retention 
     const capData = await capRes.json();
     assert.equal(capData.ok, true);
     assert.ok(fs.existsSync(capData.record.filePath));
+    assert.ok(capData.roast && capData.roast.lines && capData.roast.lines.carbon);
 
     // Pressing F9 reset OS idleMs to 0, yet capture hold MUST keep STANDBY_CHILL open!
     daemon.idleMonitor.setMockIdleMs(0);
@@ -178,6 +179,8 @@ test('E2E daemon + hook subprocess + token auth + idle trigger + done retention 
     assert.equal(st.window.isOpen, true);
     assert.equal(st.quotes.items.length, 1);
     assert.match(st.quotes.items[0].text, /正式宣布接管键盘/);
+    assert.ok(st.latestRoast && st.latestRoast.targetCatId === 'neon');
+    assert.ok(st.quotes.items[0].roasts && st.quotes.items[0].roasts.argon);
   } finally {
     await daemon.stop();
     fs.rmSync(tmpDir, { recursive: true, force: true });

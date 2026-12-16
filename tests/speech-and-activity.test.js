@@ -14,6 +14,8 @@ const {
   SpeechEngine,
   renderTemplate,
   parseAiLinesFromText,
+  parseSingleLineRoastFromText,
+  buildInstantScreenshotRoast,
 } = require('../sidecars/standby-daemon/lib/speech-engine');
 
 function makeTempDir(prefix) {
@@ -206,5 +208,68 @@ test('TranscriptScanner detects live running vs idle vs ask_question vs internal
   } finally {
     fs.rmSync(tmpData, { recursive: true, force: true });
     fs.rmSync(tmpBrain, { recursive: true, force: true });
+  }
+});
+
+test('screenshot roast engine produces instant peer/self roasts and upgrades via AI chatter', async () => {
+  const instant = buildInstantScreenshotRoast(
+    { catId: 'carbon', catName: '碳碳猫', text: '主人去泡咖啡了，碳碳猫先宣布罢工三秒喵！' },
+    2,
+  );
+  assert.match(instant.carbon, /偷拍|处刑/);
+  assert.match(instant.carbon, /第 2 次/);
+  assert.match(instant.argon, /碳碳猫/);
+  assert.match(instant.argon, /主人去泡咖啡了/);
+
+  const parsedRoast = parseSingleLineRoastFromText(
+    '```json\n{"carbon":"别拍了本喵脸红了！","argon":"主人手速比排障还快！","hydrogen":"碳碳猫社死现场哈哈哈","neon":"已入库年度黑历史！"}\n```',
+  );
+  assert.equal(parsedRoast.carbon, '别拍了本喵脸红了！');
+  assert.equal(parsedRoast.neon, '已入库年度黑历史！');
+
+  const tmp = makeTempDir('jiqicat-roast-');
+  const fakeAppData = makeTempDir('jiqicat-roast-app-');
+  try {
+    const files = getDataFiles(tmp);
+    const configStore = new ConfigStore(files);
+    configStore.updateConfig({ speechMode: 'hybrid', aiModel: 'flash_lite' });
+    const fakeConvId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    const transcriptDir = path.join(fakeAppData, 'brain', fakeConvId, '.system_generated', 'logs');
+    fs.mkdirSync(transcriptDir, { recursive: true });
+
+    const engine = new SpeechEngine(files, configStore, {
+      appDataDir: fakeAppData,
+      runAgentApiFn: async () => {
+        const entry = {
+          step_index: 1,
+          type: 'PLANNER_RESPONSE',
+          content: JSON.stringify({
+            carbon: '碳碳猫AI锐评：主人偷拍这句算你狠！',
+            argon: '氩氩猫AI锐评：碳碳猫彻底社死啦！',
+            hydrogen: '氢氢猫AI锐评：主人抓拍手速满分！',
+            neon: '氖氖猫AI锐评：年度雷霆语录第一名！',
+          }),
+        };
+        fs.writeFileSync(path.join(transcriptDir, 'transcript.jsonl'), `${JSON.stringify(entry)}\n`, 'utf-8');
+        return { ok: true, data: { conversationId: fakeConvId }, raw: fakeConvId };
+      },
+    });
+
+    const record = { id: 'q1', catId: 'carbon', catName: '碳碳猫', text: '本喵正在用异色瞳写史诗级代码' };
+    const inst = engine.applyInstantScreenshotRoast(record, 1);
+    assert.equal(inst.source, 'instant');
+
+    const aiRes = await engine.generateScreenshotRoast(record, 1, { waitTimeoutMs: 3000 });
+    assert.equal(aiRes.ok, true);
+    assert.equal(aiRes.roast.source, 'ai');
+    assert.match(aiRes.roast.lines.argon, /碳碳猫彻底社死/);
+
+    // Latest roast must be injected at the very front of every cat's speech pool!
+    const pools = engine.getSpeechPools({ activeCount: 1, primaryWorkspace: 'demo' }, 'working');
+    assert.equal(pools.argon[0].text, '氩氩猫AI锐评：碳碳猫彻底社死啦！');
+    assert.equal(pools.argon[0].source, 'ai');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(fakeAppData, { recursive: true, force: true });
   }
 });

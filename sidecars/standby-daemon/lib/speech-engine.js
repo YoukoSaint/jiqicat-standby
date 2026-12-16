@@ -11,6 +11,79 @@ const {
 } = require('./paths');
 
 const CAT_IDS = ['carbon', 'argon', 'hydrogen', 'neon'];
+const CAT_NAMES = {
+  carbon: '碳碳猫',
+  argon: '氩氩猫',
+  hydrogen: '氢氢猫',
+  neon: '氖氖猫',
+};
+
+function shortenQuote(text, maxLen = 20) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '刚才那句暴言';
+  return clean.length > maxLen ? `${clean.slice(0, maxLen)}…` : clean;
+}
+
+function buildInstantScreenshotRoast(record, captureCount = 1) {
+  const targetId = CAT_IDS.includes(record?.catId) ? record.catId : 'neon';
+  const targetName = record?.catName || CAT_NAMES[targetId] || '极其猫';
+  const qShort = shortenQuote(record?.text, 18);
+  const repeatTag = captureCount >= 2 ? `（第 ${captureCount} 次连环偷拍了喂！）` : '';
+
+  const selfLines = {
+    carbon: `喂喂主人，按快捷键偷拍被我异色瞳抓个正着！『${qShort}』可是严肃架构哲学，不准拿去发群里处刑喵！${repeatTag}`,
+    argon: `警报！检测到主人正在对本赛博排障官存证！『${qShort}』明明严谨得很，这波算你抓拍成功喵~${repeatTag}`,
+    hydrogen: `哇啊！主人手速居然比极速喵还快，『${qShort}』一下就被截走当雷霆语录啦？！${repeatTag}`,
+    neon: `抓到主人偷偷截屏留档！本霓虹全能王说『${qShort}』这么有排面，记得发朋友圈给个精选喵~${repeatTag}`,
+  };
+
+  const peerLines = {
+    carbon: `抓到主人按快捷键偷拍${repeatTag}！${targetName}刚才那句『${qShort}』这下彻底写进黑历史档案库咯~`,
+    argon: `护目镜扫描确认：主人刚把${targetName}的『${qShort}』截下来存证了，公开处刑倒计时启动！`,
+    hydrogen: `哈哈哈抓包成功！主人居然偷偷截图，${targetName}说完『${qShort}』直接当场红温冒烟啦喵！`,
+    neon: `全体通报！主人${captureCount >= 2 ? `第 ${captureCount} 次` : ''}偷拍抓包，${targetName}的雷霆语录『${qShort}』已光速入库剪贴板！`,
+  };
+
+  const lines = {};
+  for (const id of CAT_IDS) {
+    lines[id] = id === targetId ? selfLines[id] : peerLines[id];
+  }
+  return lines;
+}
+
+function parseSingleLineRoastFromText(rawText) {
+  if (typeof rawText !== 'string' || !rawText.trim()) return null;
+  const cleaned = rawText.trim();
+  const candidates = [];
+  const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch && fenceMatch[1]) candidates.push(fenceMatch[1].trim());
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) candidates.push(cleaned.slice(firstBrace, lastBrace + 1));
+  candidates.push(cleaned);
+
+  for (const snippet of candidates) {
+    try {
+      const obj = JSON.parse(snippet);
+      if (!obj || typeof obj !== 'object') continue;
+      const result = {};
+      let count = 0;
+      for (const id of CAT_IDS) {
+        const val = obj[id];
+        let str = '';
+        if (typeof val === 'string') str = val;
+        else if (Array.isArray(val) && typeof val[0] === 'string') str = val[0];
+        str = str.trim().replace(/\s+/g, ' ').slice(0, 88);
+        if (str) {
+          result[id] = str;
+          count += 1;
+        }
+      }
+      if (count > 0) return result;
+    } catch {}
+  }
+  return null;
+}
 
 function renderTemplate(text, vars) {
   if (typeof text !== 'string') return '';
@@ -178,7 +251,9 @@ class SpeechEngine {
       generatedAt: 0,
     };
     this.inFlight = false;
+    this.roastInFlight = false;
     this.lastAttemptAt = 0;
+    this.latestRoast = null;
     this.lastStatus = {
       state: 'idle', // 'idle' | 'generating' | 'ready' | 'fallback'
       message: '尚未触发实时生成',
@@ -188,7 +263,63 @@ class SpeechEngine {
   }
 
   getAiStatus() {
-    return { ...this.lastStatus, inFlight: this.inFlight };
+    return { ...this.lastStatus, inFlight: this.inFlight, roastInFlight: this.roastInFlight };
+  }
+
+  getLatestRoast(nowMs = Date.now()) {
+    if (!this.latestRoast) return null;
+    if (this.latestRoast.expiresAt && nowMs > this.latestRoast.expiresAt) {
+      this.latestRoast = null;
+      return null;
+    }
+    return structuredClone(this.latestRoast);
+  }
+
+  applyInstantScreenshotRoast(record, captureCount = 1) {
+    const lines = buildInstantScreenshotRoast(record, captureCount);
+    const now = Date.now();
+    this.latestRoast = {
+      roastId: `roast-${record.id || now}`,
+      recordId: record.id || '',
+      targetCatId: record.catId || 'neon',
+      targetCatName: record.catName || CAT_NAMES[record.catId] || '极其猫',
+      quotedText: record.text || '',
+      captureCount,
+      source: 'instant',
+      lines,
+      createdAt: now,
+      updatedAt: now,
+      expiresAt: now + 3 * 60 * 1000,
+    };
+    return this.getLatestRoast(now);
+  }
+
+  buildScreenshotRoastPrompt(record, captureCount = 1, customStyle = '') {
+    const targetName = record.catName || CAT_NAMES[record.catId] || '极其猫';
+    const quoted = String(record.text || '（无台词）').slice(0, 120);
+    const styleLine = customStyle ? `\n用户额外风格偏好：${customStyle}` : '';
+    const repeatHint =
+      captureCount >= 2
+        ? `而且这已经是主人第 ${captureCount} 次抓拍截屏了（请狠狠吐槽主人的“偷拍集邮癖/连环截屏”行为！）`
+        : '这是主人刚按快捷键偷偷截屏留黑历史！';
+
+    return [
+      INTERNAL_CHATTER_MARKER,
+      '【紧急抓包事件！】主人刚刚在待机屏保界面偷偷按快捷键截屏了！',
+      `被截屏的猫猫：${targetName}（id: ${record.catId || 'neon'}）`,
+      `她被截下时正在说的“雷霆语录”：「${quoted}」`,
+      repeatHint,
+      '',
+      '【严格要求】',
+      '1. 绝对不要调用任何工具，也不要读写任何文件，直接一步回复。',
+      '2. 只输出一个合法 JSON 对象，键为 "carbon"、"argon"、"hydrogen"、"neon"，每个键对应 1 句精彩爆笑的中文锐评（20~56 字）。',
+      '3. 被截屏的那只猫猫要对自己被偷拍和那句话做出当场反应（比如红温抗议/强装镇定/得意炫耀）；另外三只猫猫要同时锐评“主人偷拍的行为”以及“被截屏猫猫那句原话的槽点”，嘴毒又可爱！',
+      '四只猫人设：carbon(碳碳猫·高冷毒舌架构师)、argon(氩氩猫·护目镜严谨排障官)、hydrogen(氢氢猫·元气乐子人极速喵)、neon(氖氖猫·爱看热闹全能总控)。',
+      styleLine,
+      '输出格式示例：{"carbon":"...","argon":"...","hydrogen":"...","neon":"..."}',
+    ]
+      .filter(Boolean)
+      .join('\n');
   }
 
   buildPrompt(activitySummary, customStyle, isChill = false) {
@@ -252,6 +383,8 @@ class SpeechEngine {
       this.aiCache.lines &&
       ((isChill && this.aiCache.kind === 'chill') || (!isChill && this.aiCache.kind !== 'chill'));
 
+    const activeRoast = this.getLatestRoast();
+
     for (const id of CAT_IDS) {
       const scriptLines = (Array.isArray(section[id]) ? section[id] : [])
         .map((line) => renderTemplate(line, vars))
@@ -261,6 +394,11 @@ class SpeechEngine {
         !isDone && aiMatchesKind && Array.isArray(this.aiCache.lines[id])
           ? this.aiCache.lines[id].filter((s) => typeof s === 'string' && s.trim())
           : [];
+
+      const roastLine =
+        !isDone && activeRoast && activeRoast.lines && typeof activeRoast.lines[id] === 'string'
+          ? { text: activeRoast.lines[id], source: activeRoast.source === 'ai' ? 'ai' : 'roast' }
+          : null;
 
       if (isDone || cfg.speechMode === 'script') {
         pools[id] = scriptLines.map((text) => ({ text, source: 'script' }));
@@ -279,6 +417,10 @@ class SpeechEngine {
           if (i < scriptLines.length) merged.push({ text: scriptLines[i], source: 'script' });
         }
         pools[id] = merged;
+      }
+
+      if (roastLine) {
+        pools[id].unshift(roastLine);
       }
 
       if (pools[id].length === 0) {
@@ -416,6 +558,107 @@ class SpeechEngine {
       if (typeof this.onUpdated === 'function') this.onUpdated();
     }
   }
+
+  async _callChatterAndWait(prompt, cfg, parserFn, waitTimeoutMs = 20000) {
+    let convId = this.chatterSession.conversationId || '';
+    let transcriptPath = convId
+      ? path.join(this.appDataDir, 'brain', convId, '.system_generated', 'logs', 'transcript.jsonl')
+      : '';
+    let prevStepIdx = transcriptPath ? getHighestStepIndex(transcriptPath) : -1;
+
+    let apiRes;
+    if (convId) {
+      apiRes = await this.runAgentApiFn([
+        'send-message',
+        '--as-user',
+        `--model=${cfg.aiModel}`,
+        convId,
+        prompt,
+      ]);
+      if (!apiRes.ok) convId = '';
+    }
+
+    if (!convId) {
+      apiRes = await this.runAgentApiFn([
+        'new-conversation',
+        `--model=${cfg.aiModel}`,
+        '--title=[极其猫待机台词引擎]',
+        prompt,
+      ]);
+      if (!apiRes.ok) throw new Error(apiRes.error || 'agentapi 调用失败');
+      convId = extractConversationId(apiRes);
+      if (!convId) throw new Error('无法解析后台对话 ID');
+      this.chatterSession = {
+        conversationId: convId,
+        archived: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      atomicWriteJson(this.files.chatterSessionPath, this.chatterSession);
+      transcriptPath = path.join(this.appDataDir, 'brain', convId, '.system_generated', 'logs', 'transcript.jsonl');
+      prevStepIdx = -1;
+    }
+
+    const deadline = Date.now() + waitTimeoutMs;
+    while (Date.now() < deadline) {
+      const resp = readLatestPlannerResponse(transcriptPath, prevStepIdx);
+      if (resp && resp.content) {
+        const parsed = parserFn(resp.content);
+        if (parsed) return { parsed, convId };
+      }
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    throw new Error('等待 AI 锐评回复超时');
+  }
+
+  async generateScreenshotRoast(record, captureCount = 1, options = {}) {
+    const cfg = this.configStore.getConfig();
+    if (!options.force && cfg.speechMode === 'script') {
+      return { ok: false, skipped: true, reason: 'script_mode' };
+    }
+    if (this.roastInFlight) {
+      return { ok: false, skipped: true, reason: 'roast_in_flight' };
+    }
+
+    this.roastInFlight = true;
+    try {
+      const prompt = this.buildScreenshotRoastPrompt(record, captureCount, cfg.aiStylePrompt);
+      const { parsed } = await this._callChatterAndWait(
+        prompt,
+        cfg,
+        parseSingleLineRoastFromText,
+        options.waitTimeoutMs || 18000,
+      );
+
+      const fallbackLines = buildInstantScreenshotRoast(record, captureCount);
+      const mergedLines = {};
+      for (const id of CAT_IDS) {
+        mergedLines[id] = parsed[id] || fallbackLines[id];
+      }
+
+      const now = Date.now();
+      this.latestRoast = {
+        roastId: `roast-${record.id || now}`,
+        recordId: record.id || '',
+        targetCatId: record.catId || 'neon',
+        targetCatName: record.catName || CAT_NAMES[record.catId] || '极其猫',
+        quotedText: record.text || '',
+        captureCount,
+        source: 'ai',
+        lines: mergedLines,
+        createdAt: (this.latestRoast && this.latestRoast.createdAt) || now,
+        updatedAt: now,
+        expiresAt: now + 3 * 60 * 1000,
+      };
+      if (typeof this.onUpdated === 'function') this.onUpdated();
+      return { ok: true, roast: this.getLatestRoast(now) };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    } finally {
+      this.roastInFlight = false;
+      if (typeof this.onUpdated === 'function') this.onUpdated();
+    }
+  }
 }
 
 module.exports = {
@@ -423,6 +666,8 @@ module.exports = {
   SpeechEngine,
   renderTemplate,
   parseAiLinesFromText,
+  parseSingleLineRoastFromText,
+  buildInstantScreenshotRoast,
   readLatestPlannerResponse,
   extractConversationId,
 };

@@ -234,6 +234,7 @@ function createStandbyDaemon(options = {}) {
       window: windowManager.getStatus(),
       ai: speechEngine.getAiStatus(),
       quotes: quoteCapture.getQuotes(),
+      latestRoast: speechEngine.getLatestRoast(now),
       cats: CAT_PROFILES,
       speechPools,
       workingSpeechPools,
@@ -256,6 +257,7 @@ function createStandbyDaemon(options = {}) {
       config: snapshot.config,
       ai: snapshot.ai,
       quoteCount: snapshot.quotes.items.length,
+      roastTs: snapshot.latestRoast ? `${snapshot.latestRoast.roastId}:${snapshot.latestRoast.source}:${snapshot.latestRoast.updatedAt}` : '',
       winOpen: snapshot.window.isOpen,
     });
     const now = Date.now();
@@ -540,9 +542,31 @@ function createStandbyDaemon(options = {}) {
 
       if (pathname === '/api/capture-quote') {
         // Hold standby open so pressing the shortcut never accidentally dismisses the screen
-        stateMachine.extendHold(5500, Date.now());
+        stateMachine.extendHold(6000, Date.now());
         const result = await quoteCapture.capture(body);
-        broadcastState(true);
+        if (result.ok && result.record) {
+          const totalCount = quoteCapture.getQuotes().items.length;
+          const instantRoast = speechEngine.applyInstantScreenshotRoast(result.record, totalCount);
+          quoteCapture.attachRoasts(result.record.id, instantRoast.lines, 'instant');
+          result.roast = instantRoast;
+          broadcastState(true);
+
+          // In hybrid / ai modes, asynchronously upgrade to fresh AI-crafted roasts on the exact quote!
+          const cfg = configStore.getConfig();
+          if (cfg.speechMode !== 'script') {
+            speechEngine
+              .generateScreenshotRoast(result.record, totalCount)
+              .then((aiRes) => {
+                if (aiRes && aiRes.ok && aiRes.roast) {
+                  quoteCapture.attachRoasts(result.record.id, aiRes.roast.lines, 'ai');
+                  broadcastState(true);
+                }
+              })
+              .catch(() => {});
+          }
+        } else {
+          broadcastState(true);
+        }
         sendJson(res, result, result.ok ? 200 : 500);
         return;
       }

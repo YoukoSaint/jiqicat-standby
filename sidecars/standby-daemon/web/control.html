@@ -796,14 +796,26 @@
             items.slice(0, 8).forEach((q) => {
               const row = document.createElement('div');
               row.className = 'conv-item';
+              row.style.alignItems = 'flex-start';
               const left = document.createElement('div');
               left.className = 'left';
               left.style.whiteSpace = 'normal';
               const ts = q.capturedAt ? new Date(q.capturedAt).toLocaleTimeString() : '';
-              left.innerHTML = `<strong>${q.catName || q.catId}</strong> <span style="color:#94a3b8;font-size:11px;">${ts}</span><div style="margin-top:2px;color:#f1f5f9;">${q.text || ''}</div>`;
+              const catLabels = { carbon: '碳碳猫', argon: '氩氩猫', hydrogen: '氢氢猫', neon: '氖氖猫' };
+              let roastHtml = '';
+              if (q.roasts && typeof q.roasts === 'object') {
+                const badge = q.roastSource === 'ai' ? '✨ AI 锐评' : '⚡ 抓包锐评';
+                const entries = Object.entries(q.roasts)
+                  .slice(0, 2)
+                  .map(([cid, line]) => `<div style="margin-top:2px;color:#fde68a;font-size:11.5px;">${badge} · ${catLabels[cid] || cid}：${line}</div>`)
+                  .join('');
+                roastHtml = `<div style="margin-top:6px;padding-top:5px;border-top:1px dashed rgba(255,255,255,0.1);">${entries}</div>`;
+              }
+              left.innerHTML = `<strong>${q.catName || q.catId}</strong> <span style="color:#94a3b8;font-size:11px;">${ts}</span><div style="margin-top:2px;color:#f1f5f9;">「${q.text || ''}」</div>${roastHtml}`;
               const copyBtn = document.createElement('button');
               copyBtn.type = 'button';
               copyBtn.className = 'btn chip';
+              copyBtn.style.flexShrink = '0';
               copyBtn.textContent = '📋 复制';
               copyBtn.addEventListener('click', () => {
                 const txt = `${q.catName || q.catId}：${q.text || ''}`;

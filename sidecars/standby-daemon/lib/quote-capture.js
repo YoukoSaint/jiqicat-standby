@@ -155,6 +155,16 @@ class QuoteCaptureManager {
     };
   }
 
+  attachRoasts(recordId, roasts, source = 'instant') {
+    if (!recordId || !roasts || typeof roasts !== 'object') return null;
+    const item = this.history.find((r) => r && r.id === recordId);
+    if (!item) return null;
+    item.roasts = { ...roasts };
+    item.roastSource = source;
+    this._saveHistory();
+    return item;
+  }
+
   openSaveFolder() {
     fs.mkdirSync(this.saveDir, { recursive: true });
     if (this.dryRun || process.platform !== 'win32') return { ok: true, saveDir: this.saveDir };

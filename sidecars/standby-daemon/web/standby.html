@@ -868,15 +868,15 @@
     .capture-toast {
       position: fixed;
       left: 50%;
-      bottom: 84px;
-      transform: translateX(-50%) translateY(14px);
-      z-index: 10;
-      padding: 10px 22px;
+      top: 84px;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 11;
+      padding: 9px 20px;
       border-radius: 999px;
       background: rgba(12, 18, 36, 0.92);
       border: 1px solid color-mix(in srgb, var(--accent-to) 65%, white 15%);
       color: #f8fafc;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 600;
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 26px color-mix(in srgb, var(--accent-from) 32%, transparent);
       backdrop-filter: blur(14px);
@@ -888,6 +888,90 @@
     .capture-toast.show {
       opacity: 1;
       transform: translateX(-50%) translateY(0);
+    }
+
+    /* Live Screenshot-Caught Squad Roast Banner */
+    .roast-banner {
+      position: fixed;
+      left: 50%;
+      bottom: 82px;
+      transform: translateX(-50%) translateY(18px) scale(0.97);
+      z-index: 9;
+      max-width: min(880px, 76vw);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 11px 20px 11px 13px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, rgba(24, 16, 44, 0.92), rgba(13, 18, 36, 0.92));
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      box-shadow:
+        0 18px 46px rgba(0, 0, 0, 0.62),
+        0 0 32px rgba(244, 114, 182, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(18px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .roast-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+    .roast-avatar {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid rgba(251, 191, 36, 0.72);
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.32);
+      flex-shrink: 0;
+    }
+    .roast-body {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .roast-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .roast-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.24), rgba(244, 114, 182, 0.24));
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      color: #fde68a;
+    }
+    .roast-speaker { color: #f8fafc; }
+    .roast-src {
+      padding: 1.5px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+    }
+    .roast-src.ai {
+      background: rgba(168, 85, 247, 0.28);
+      color: #e9d5ff;
+      border: 1px solid rgba(192, 132, 252, 0.5);
+    }
+    .roast-text {
+      font-size: 15px;
+      font-weight: 500;
+      color: #f8fafc;
+      line-height: 1.45;
+      transition: opacity 0.25s ease;
+    }
+    .speech-source-tag.roast {
+      background: rgba(251, 191, 36, 0.2);
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.45);
     }
 
     .shutter-flash {
@@ -1075,7 +1159,7 @@
             </div>
 
             <div class="dialog-speech">
-              <span id="speech-typed">正在深度推理、拆解方案与重构核心架构...</span><span class="speech-cursor"></span>
+              <span><span id="speech-typed">正在深度推理、拆解方案与重构核心架构...</span><span class="speech-cursor"></span></span>
             </div>
 
             <div class="dialog-footer">
@@ -1096,6 +1180,17 @@
 
     <div class="pause-pill" id="pause-pill">⏸ 语录已定格 · 按 F9 截屏 · 再按 Space 继续</div>
     <div class="capture-toast" id="capture-toast">📸 已截下雷霆语录</div>
+    <div class="roast-banner" id="roast-banner" aria-live="polite">
+      <img class="roast-avatar" id="roast-avatar" src="/assets/mini_argon.png" alt="" />
+      <div class="roast-body">
+        <div class="roast-meta">
+          <span class="roast-badge">⚡ 抓包锐评</span>
+          <span class="roast-speaker" id="roast-speaker">氩氩猫</span>
+          <span class="roast-src" id="roast-src">💬 现场抓包</span>
+        </div>
+        <div class="roast-text" id="roast-text"></div>
+      </div>
+    </div>
     <div class="shutter-flash" id="shutter-flash"></div>
     <button class="wakeup-hint" id="wakeup-hint" type="button">F9 截下语录 · Space 定格 · Esc 或轻动键鼠柔和退出</button>
 
@@ -1204,6 +1299,79 @@
       const pausePill = document.getElementById('pause-pill');
       const captureToast = document.getElementById('capture-toast');
       const shutterFlash = document.getElementById('shutter-flash');
+      const roastBanner = document.getElementById('roast-banner');
+      const roastAvatar = document.getElementById('roast-avatar');
+      const roastSpeaker = document.getElementById('roast-speaker');
+      const roastSrc = document.getElementById('roast-src');
+      const roastText = document.getElementById('roast-text');
+
+      let lastAppliedRoastKey = '';
+      let roastCycleTimer = null;
+      let roastHideTimer = null;
+
+      function presentRoastReaction(roast, interruptDialog = true) {
+        if (!roast || !roast.lines) return;
+        const roastKey = `${roast.roastId}:${roast.source}:${roast.updatedAt || ''}`;
+        if (roastKey === lastAppliedRoastKey) return;
+        lastAppliedRoastKey = roastKey;
+
+        const isAiRoast = roast.source === 'ai';
+        const curCat = cats[currentIdx] || DEFAULT_CATS[0];
+
+        // 1. Immediately let the currently displayed cat react in the main dialog box!
+        if (interruptDialog && roast.lines[curCat.id]) {
+          startTypewriter(roast.lines[curCat.id], isAiRoast ? 'ai' : 'roast');
+        }
+
+        // 2. Build peer squad roast queue for the floating roast banner
+        const peerOrder = cats.filter((c) => c.id !== curCat.id);
+        peerOrder.push(curCat);
+        const queue = peerOrder
+          .map((c) => ({ cat: c, text: roast.lines[c.id] }))
+          .filter((item) => Boolean(item.text));
+        if (queue.length === 0) return;
+
+        if (roastCycleTimer) clearInterval(roastCycleTimer);
+        if (roastHideTimer) clearTimeout(roastHideTimer);
+
+        let qIdx = 0;
+        const showSlot = (idx) => {
+          const slot = queue[idx % queue.length];
+          roastAvatar.src = slot.cat.mini;
+          const isSelf = slot.cat.id === roast.targetCatId;
+          roastSpeaker.textContent = isSelf
+            ? `${slot.cat.catName}（本人红温回应）`
+            : `${slot.cat.catName} 锐评 ${roast.targetCatName || '队友'} & 主人`;
+          roastSrc.textContent = isAiRoast ? '✨ AI 实时锐评' : '💬 现场抓包';
+          roastSrc.className = isAiRoast ? 'roast-src ai' : 'roast-src';
+          if (idx === 0) {
+            roastText.textContent = slot.text;
+            roastText.style.opacity = '1';
+          } else {
+            roastText.style.opacity = '0';
+            setTimeout(() => {
+              roastText.textContent = slot.text;
+              roastText.style.opacity = '1';
+            }, 120);
+          }
+          roastBanner.classList.add('show');
+        };
+
+        showSlot(0);
+        roastCycleTimer = setInterval(() => {
+          qIdx += 1;
+          if (qIdx >= queue.length) {
+            clearInterval(roastCycleTimer);
+            roastCycleTimer = null;
+            return;
+          }
+          showSlot(qIdx);
+        }, 4200);
+
+        roastHideTimer = setTimeout(() => {
+          roastBanner.classList.remove('show');
+        }, queue.length * 4200 + 2600);
+      }
 
       const RING_CIRCUMFERENCE = 2 * Math.PI * 18;
       const SHORTCUT_LABELS = {
@@ -1308,7 +1476,10 @@
           shutterFlash.classList.add('flash');
           if (data && data.ok) {
             const clipNote = data.record && data.record.copiedToClipboard ? '并已复制到剪贴板' : '';
-            showCaptureToast(`📸 已截下「${cat.catName}」雷霆语录${clipNote}！（已存入 Pictures）`);
+            showCaptureToast(`📸 已截下「${cat.catName}」雷霆语录${clipNote}！猫猫发现你偷拍啦！`);
+            if (data.roast) {
+              presentRoastReaction(data.roast, true);
+            }
           } else {
             showCaptureToast(`截屏失败：${(data && data.error) || '请稍后重试'}`);
           }
@@ -1476,6 +1647,9 @@
         if (source === 'ai') {
           speechSourceTag.textContent = '✨ AI 实时';
           speechSourceTag.className = 'speech-source-tag ai';
+        } else if (source === 'roast') {
+          speechSourceTag.textContent = '⚡ 抓包锐评';
+          speechSourceTag.className = 'speech-source-tag roast';
         } else {
           speechSourceTag.textContent = '📜 台本';
           speechSourceTag.className = 'speech-source-tag';
@@ -1605,6 +1779,9 @@
           isPaused = state.paused;
           pausePill.classList.toggle('show', isPaused);
           if (!isPaused) slideStartedAt = performance.now();
+        }
+        if (state.latestRoast && Date.now() - (state.latestRoast.updatedAt || 0) < 25000) {
+          presentRoastReaction(state.latestRoast, true);
         }
 
         renderMarquee(isDoneMode, isChillMode);
