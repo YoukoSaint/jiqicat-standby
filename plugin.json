@@ -1,0 +1,12 @@
+{
+  "name": "jiqicat-standby",
+  "displayName": "极其猫待机屏保",
+  "version": "1.0.0",
+  "description": "当 Antigravity 任意对话正在干活且键鼠空闲超过 5 分钟时，全屏展示 Gemini 4 极其猫小队动态待机动画；支持 Antigravity 实时生成猫猫自言自语与自定义台本双模式。",
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "打开极其猫待机屏保控制面板并预览全屏效果",
+    "帮我把极其猫待机动画的台本改成轻松摸鱼吐槽风格",
+    "把极其猫待机屏保的空闲触发时间改成 3 分钟"
+  ]
+}

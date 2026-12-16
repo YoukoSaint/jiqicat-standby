@@ -1,0 +1,20 @@
+{
+  "args": [
+    "server.js"
+  ],
+  "command": "node",
+  "description": "极其猫全屏待机动画守护进程与控制面板：监控全局键鼠空闲时长与 Antigravity 活跃对话，支持实时 AI 生成猫猫自言自语与自定义台本。",
+  "display_name": "极其猫待机屏保",
+  "has_web_ui": true,
+  "restart_policy": "always",
+  "ui_config": {
+    "display_name": "极其猫待机屏保",
+    "views": [
+      {
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "path": "/control.html",
+        "title": "极其猫待机屏保"
+      }
+    ]
+  }
+}
