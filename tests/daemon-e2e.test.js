@@ -88,7 +88,7 @@ test('E2E daemon + hook subprocess + token auth + idle trigger + done retention 
         conversationId: 'real-conv-01',
         hookEventName: 'PreToolUse',
         modelName: 'Gemini 4 Neon',
-        workspacePaths: ['C:\\Users\\Youko\\Projects\\awesome-app'],
+        workspacePaths: ['C:\\Users\\demo\\Projects\\awesome-app'],
         lastUserInput: '帮我写一个高性能缓存模块',
         toolCall: { name: 'edit_file', args: {} },
       },

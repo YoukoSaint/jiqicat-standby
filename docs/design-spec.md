@@ -1,8 +1,8 @@
 # 极其猫待机动画插件 (`jiqicat-standby`) 设计规格书
 
 - **日期**：2026-12-17
-- **项目源码路径**：`C:\Users\Youko\.gemini\antigravity\scratch\jiqicat-standby`
-- **Antigravity 插件安装路径**：`C:\Users\Youko\.gemini\config\plugins\jiqicat-standby`
+- **项目源码路径**：`<workspace>\jiqicat-standby`
+- **Antigravity 插件安装路径**：`%USERPROFILE%\.gemini\config\plugins\jiqicat-standby`
 - **目标平台**：Windows + Google Antigravity App（`hub-2.41.1+`）
 
 ---
