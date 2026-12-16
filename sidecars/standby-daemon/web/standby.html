@@ -1,0 +1,1446 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANTIGRAVITY · 极其猫待机屏保</title>
+  <style>
+    :root {
+      --bg-base: #070812;
+      --accent-from: #a855f7;
+      --accent-to: #ec4899;
+      --glow-color: rgba(168, 85, 247, 0.36);
+      --card-bg: rgba(13, 16, 30, 0.78);
+      --pill-bg: rgba(15, 19, 36, 0.74);
+      --border-soft: rgba(255, 255, 255, 0.09);
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+      --font-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Ambient dynamic glow background */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(60% 55% at 32% 48%, var(--glow-color) 0%, transparent 68%),
+        radial-gradient(48% 52% at 74% 38%, color-mix(in srgb, var(--accent-to) 20%, transparent) 0%, transparent 70%),
+        radial-gradient(80% 70% at 50% 100%, color-mix(in srgb, var(--accent-from) 16%, transparent) 0%, transparent 65%),
+        linear-gradient(160deg, #060711 0%, #0a0d1d 52%, #070812 100%);
+      transition: background 0.9s ease;
+    }
+
+    body.is-done .ambient-bg {
+      background:
+        radial-gradient(58% 52% at 32% 48%, rgba(52, 211, 153, 0.30) 0%, transparent 68%),
+        radial-gradient(48% 52% at 72% 38%, rgba(250, 204, 21, 0.18) 0%, transparent 70%),
+        radial-gradient(80% 70% at 50% 100%, rgba(56, 189, 248, 0.18) 0%, transparent 65%),
+        linear-gradient(160deg, #050a12 0%, #08151d 52%, #060912 100%);
+    }
+
+    #sparkle-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* ================= TOP HUD BAR ================= */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: clamp(16px, 2.4vh, 28px) clamp(20px, 3vw, 44px) 0;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1px solid var(--border-soft);
+      backdrop-filter: blur(14px);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: #e2e8f0;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      white-space: nowrap;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 12px #34d399;
+      animation: pulseDot 2s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.7; }
+    }
+
+    .eq-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2.5px;
+      height: 14px;
+    }
+
+    .eq-bar {
+      width: 3px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, var(--accent-to), var(--accent-from));
+      animation: eqBounce 0.95s ease-in-out infinite alternate;
+    }
+    .eq-bar:nth-child(1) { height: 55%; animation-delay: 0s; }
+    .eq-bar:nth-child(2) { height: 100%; animation-delay: 0.18s; }
+    .eq-bar:nth-child(3) { height: 70%; animation-delay: 0.35s; }
+    .eq-bar:nth-child(4) { height: 45%; animation-delay: 0.52s; }
+
+    @keyframes eqBounce {
+      0% { transform: scaleY(0.32); }
+      100% { transform: scaleY(1); }
+    }
+
+    .status-pill.is-done {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.28);
+    }
+    .status-pill.is-done .eq-bars { display: none; }
+    .done-check { display: none; font-size: 14px; }
+    .status-pill.is-done .done-check { display: inline; }
+
+    /* Center 4-cat switcher */
+    .cat-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: rgba(11, 14, 28, 0.82);
+      border: 1px solid var(--border-soft);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+    }
+
+    .cat-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+
+    .cat-tab .el-code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #cbd5e1;
+      transition: all 0.35s ease;
+    }
+
+    .cat-tab.active {
+      color: #ffffff;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--accent-from) 26%, rgba(18, 22, 42, 0.9)), color-mix(in srgb, var(--accent-to) 22%, rgba(18, 22, 42, 0.9)));
+      border-color: color-mix(in srgb, var(--accent-from) 68%, white 12%);
+      box-shadow: 0 0 20px color-mix(in srgb, var(--accent-from) 34%, transparent);
+    }
+
+    .cat-tab.active .el-code {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+    }
+
+    /* Countdown Ring */
+    .countdown-ring {
+      position: relative;
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--pill-bg);
+      border: 1px solid var(--border-soft);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
+    }
+
+    .countdown-ring svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.09);
+      stroke-width: 2.5;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: url(#ringGrad);
+      stroke-width: 2.8;
+      stroke-linecap: round;
+      stroke-dasharray: 113.1;
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 0.1s linear;
+    }
+
+    .ring-symbol {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: -0.02em;
+    }
+
+    /* ================= CENTER CAROUSEL STAGE ================= */
+    .stage {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 12px 0;
+    }
+
+    /* Peeking side ghost cards matching original video */
+    .peek-card {
+      position: absolute;
+      width: min(1160px, 72vw);
+      height: min(590px, 64vh);
+      border-radius: 28px;
+      background: rgba(14, 17, 32, 0.52);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      pointer-events: none;
+      transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.6s ease;
+      display: flex;
+      align-items: flex-start;
+      padding: 28px;
+    }
+
+    .peek-card.left {
+      transform: translateX(calc(-100% - 56px)) scale(0.93);
+      opacity: 0.35;
+      justify-content: flex-end;
+    }
+
+    .peek-card.right {
+      transform: translateX(calc(100% + 56px)) scale(0.93);
+      opacity: 0.35;
+      justify-content: flex-start;
+    }
+
+    .peek-badge {
+      padding: 8px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-family: var(--font-mono);
+      font-size: 15px;
+      color: rgba(255, 255, 255, 0.25);
+    }
+
+    /* Main Hero Glass Card */
+    .hero-card {
+      position: relative;
+      width: min(1220px, 74vw);
+      min-height: min(560px, 63vh);
+      max-height: 69vh;
+      border-radius: 28px;
+      background: var(--card-bg);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(22px);
+      box-shadow:
+        0 30px 90px rgba(0, 0, 0, 0.65),
+        0 0 80px color-mix(in srgb, var(--accent-from) 14%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      display: grid;
+      grid-template-columns: 42% 58%;
+      align-items: center;
+      padding: clamp(24px, 3.6vh, 44px) clamp(28px, 3.6vw, 56px);
+      gap: clamp(18px, 2.5vw, 40px);
+      overflow: hidden;
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease, box-shadow 0.8s ease;
+    }
+
+    body.is-done .hero-card {
+      border-color: rgba(52, 211, 153, 0.35);
+      box-shadow:
+        0 30px 90px rgba(0, 0, 0, 0.65),
+        0 0 90px rgba(16, 185, 129, 0.22),
+        inset 0 1px 0 rgba(110, 231, 183, 0.25);
+    }
+
+    .hero-card.slide-out-left {
+      opacity: 0;
+      transform: translateX(-56px) scale(0.975);
+    }
+
+    .hero-card.slide-in-right {
+      opacity: 0;
+      transform: translateX(56px) scale(0.975);
+      transition: none;
+    }
+
+    /* Subtle top accent rim light inside card */
+    .hero-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 12%;
+      right: 12%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent-from), var(--accent-to), transparent);
+      opacity: 0.7;
+    }
+
+    /* Corner element badge */
+    .card-element-badge {
+      position: absolute;
+      top: 24px;
+      left: 26px;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 7px;
+      padding: 8px 15px;
+      border-radius: 13px;
+      background: rgba(11, 14, 28, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      z-index: 3;
+    }
+
+    .card-element-badge .num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .card-element-badge .sym {
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 700;
+      background: linear-gradient(135deg, #ffffff, var(--accent-to));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* Done Banner inside top-right of card */
+    .done-ribbon {
+      position: absolute;
+      top: 24px;
+      right: 28px;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(250, 204, 21, 0.18));
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      box-shadow: 0 0 28px rgba(16, 185, 129, 0.28);
+      z-index: 4;
+      animation: doneFloat 2.4s ease-in-out infinite;
+    }
+    body.is-done .done-ribbon { display: inline-flex; }
+
+    @keyframes doneFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-3px); }
+    }
+
+    /* Portrait column */
+    .portrait-col {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+    }
+
+    .portrait-arch-wrap {
+      position: relative;
+      width: clamp(270px, 25vw, 390px);
+      aspect-ratio: 418 / 432;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    /* Concentric dashed arch frame matching video */
+    .arch-dashed {
+      position: absolute;
+      inset: -14px -16px -6px;
+      border-radius: 999px 999px 26px 26px;
+      border: 1.5px dashed rgba(255, 255, 255, 0.16);
+      mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 70%, rgba(0, 0, 0, 0) 100%);
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 70%, rgba(0, 0, 0, 0) 100%);
+      animation: archPulse 4s ease-in-out infinite;
+    }
+
+    .arch-inner {
+      position: absolute;
+      inset: -2px -4px 4px;
+      border-radius: 999px 999px 22px 22px;
+      border: 1px solid color-mix(in srgb, var(--accent-from) 32%, rgba(255, 255, 255, 0.1));
+      background: radial-gradient(75% 75% at 50% 48%, color-mix(in srgb, var(--accent-from) 24%, transparent), transparent 72%);
+      mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 78%, rgba(0, 0, 0, 0) 100%);
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 78%, rgba(0, 0, 0, 0) 100%);
+    }
+
+    @keyframes archPulse {
+      0%, 100% { opacity: 0.65; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.012); }
+    }
+
+    .cat-portrait-img {
+      position: relative;
+      z-index: 2;
+      width: 96%;
+      height: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.55));
+      animation: catFloat 3.4s ease-in-out infinite;
+      will-change: transform;
+    }
+
+    @keyframes catFloat {
+      0%, 100% { transform: translateY(3px); }
+      50% { transform: translateY(-9px); }
+    }
+
+    /* Neon floor light bar under portrait */
+    .neon-floor {
+      position: absolute;
+      bottom: 4px;
+      left: 6%;
+      right: 6%;
+      height: 3px;
+      z-index: 3;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent 0%, var(--accent-from) 30%, var(--accent-to) 70%, transparent 100%);
+      box-shadow:
+        0 0 18px var(--accent-from),
+        0 0 34px var(--accent-to);
+    }
+
+    /* Right info column */
+    .info-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: clamp(12px, 1.8vh, 20px);
+      min-width: 0;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      color: var(--accent-to);
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 20px;
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, var(--accent-from), var(--accent-to));
+    }
+
+    body.is-done .eyebrow { color: #6ee7b7; }
+    body.is-done .eyebrow::before { background: linear-gradient(90deg, #34d399, #facc15); }
+
+    .hero-title {
+      font-size: clamp(38px, 4.2vw, 62px);
+      font-weight: 800;
+      line-height: 1.06;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+
+    .hero-title .accent-word {
+      background: linear-gradient(125deg, var(--accent-from) 0%, var(--accent-to) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .role-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .cat-name-pill {
+      padding: 5px 14px;
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--accent-from) 26%, rgba(15, 23, 42, 0.85));
+      border: 1px solid color-mix(in srgb, var(--accent-from) 55%, transparent);
+      color: #f1f5f9;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .role-title {
+      font-size: clamp(19px, 1.7vw, 24px);
+      font-weight: 700;
+      color: #cbd5e1;
+      letter-spacing: 0.04em;
+    }
+
+    /* ================= LIVE DIALOG BOX ================= */
+    .dialog-box {
+      position: relative;
+      border-radius: 18px;
+      background: rgba(7, 10, 21, 0.74);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      padding: 16px 22px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    body.is-done .dialog-box {
+      border-color: rgba(52, 211, 153, 0.35);
+      background: rgba(6, 18, 22, 0.78);
+    }
+
+    .dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #7c8aa5;
+    }
+
+    .dialog-meta-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .meta-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 240px;
+    }
+
+    .dialog-meta-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .speech-source-tag {
+      font-family: var(--font-sans);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #94a3b8;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .speech-source-tag.ai {
+      background: color-mix(in srgb, var(--accent-from) 22%, transparent);
+      color: #e9d5ff;
+      border-color: color-mix(in srgb, var(--accent-from) 48%, transparent);
+    }
+
+    .dialog-state-label {
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--accent-to);
+    }
+    body.is-done .dialog-state-label {
+      color: #34d399;
+    }
+
+    .dialog-speech {
+      min-height: 60px;
+      font-size: clamp(19px, 1.75vw, 24px);
+      font-weight: 500;
+      line-height: 1.5;
+      color: #f8fafc;
+      letter-spacing: 0.015em;
+      display: flex;
+      align-items: center;
+    }
+
+    .speech-cursor {
+      display: inline-block;
+      width: 2.5px;
+      height: 1.12em;
+      margin-left: 3px;
+      vertical-align: text-bottom;
+      background: var(--accent-to);
+      box-shadow: 0 0 10px var(--accent-to);
+      animation: blinkCursor 0.85s steps(2, start) infinite;
+    }
+
+    body.is-done .speech-cursor {
+      background: #34d399;
+      box-shadow: 0 0 10px #34d399;
+    }
+
+    @keyframes blinkCursor {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    .dialog-footer {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .model-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #e2e8f0;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .model-pill .spark {
+      color: var(--accent-to);
+      font-size: 12px;
+    }
+
+    .progress-track {
+      position: relative;
+      flex: 1;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .progress-sweep {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      width: 44%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, var(--accent-from), var(--accent-to), transparent);
+      box-shadow: 0 0 14px var(--accent-to);
+      animation: progressSweep 2.4s ease-in-out infinite;
+    }
+
+    body.is-done .progress-sweep {
+      width: 100%;
+      animation: none;
+      background: linear-gradient(90deg, #10b981, #34d399, #facc15);
+      box-shadow: 0 0 16px rgba(52, 211, 153, 0.65);
+    }
+
+    @keyframes progressSweep {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(260%); }
+    }
+
+    /* Tags row */
+    .tags-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .tag-pill {
+      padding: 7px 15px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      font-size: 13px;
+      font-weight: 500;
+      color: #cbd5e1;
+      letter-spacing: 0.02em;
+    }
+
+    /* Subtle exit hint */
+    .wakeup-hint {
+      position: fixed;
+      right: 26px;
+      bottom: 80px;
+      z-index: 5;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(10, 13, 24, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      color: rgba(148, 163, 184, 0.78);
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+    .wakeup-hint:hover {
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    /* ================= BOTTOM MARQUEE BAR ================= */
+    .marquee-bar {
+      position: relative;
+      height: 68px;
+      flex-shrink: 0;
+      background: rgba(5, 7, 15, 0.86);
+      backdrop-filter: blur(16px);
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    .marquee-bar::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent 0%, var(--accent-from) 30%, var(--accent-to) 70%, transparent 100%);
+      opacity: 0.85;
+    }
+
+    body.is-done .marquee-bar::before {
+      background: linear-gradient(90deg, transparent 0%, #10b981 30%, #facc15 70%, transparent 100%);
+    }
+
+    .marquee-track {
+      display: flex;
+      align-items: center;
+      width: max-content;
+      animation: marqueeScroll 32s linear infinite;
+      will-change: transform;
+    }
+
+    @keyframes marqueeScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    .marquee-group {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+      padding-right: 32px;
+    }
+
+    .marquee-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+
+    .marquee-star {
+      color: var(--accent-to);
+      font-size: 14px;
+      text-shadow: 0 0 12px var(--accent-to);
+    }
+
+    body.is-done .marquee-star {
+      color: #34d399;
+      text-shadow: 0 0 12px #34d399;
+    }
+
+    .mini-avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1.5px solid color-mix(in srgb, var(--accent-from) 65%, white 18%);
+      box-shadow: 0 0 16px color-mix(in srgb, var(--accent-from) 45%, transparent);
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg"></div>
+  <canvas id="sparkle-canvas"></canvas>
+
+  <div class="app-shell">
+    <!-- Top HUD -->
+    <header class="top-bar">
+      <div class="top-left">
+        <div class="hud-pill">
+          <span class="brand-dot"></span>
+          <span>ANTIGRAVITY</span>
+        </div>
+        <div class="hud-pill status-pill" id="top-status-pill">
+          <span class="eq-bars" aria-hidden="true">
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+          </span>
+          <span class="done-check">✓</span>
+          <span id="top-status-text">正在干活中 · WORKING</span>
+        </div>
+      </div>
+
+      <nav class="cat-switcher" id="cat-switcher" aria-label="Gemini 4 极其猫切换"></nav>
+
+      <div class="top-right">
+        <div class="hud-pill" id="top-right-pill">VIBE CODING · 请勿打扰</div>
+        <div class="countdown-ring" title="下一只极其猫倒计时">
+          <svg viewBox="0 0 40 40">
+            <defs>
+              <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" id="ring-stop-1" stop-color="#a855f7" />
+                <stop offset="100%" id="ring-stop-2" stop-color="#ec4899" />
+              </linearGradient>
+            </defs>
+            <circle class="ring-track" cx="20" cy="20" r="18"></circle>
+            <circle class="ring-progress" id="ring-progress" cx="20" cy="20" r="18"></circle>
+          </svg>
+          <span class="ring-symbol" id="ring-symbol">C</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Center Stage -->
+    <main class="stage">
+      <div class="peek-card left"><span class="peek-badge" id="peek-left-badge">10 Ne</span></div>
+      <div class="peek-card right"><span class="peek-badge" id="peek-right-badge">18 Ar</span></div>
+
+      <section class="hero-card" id="hero-card">
+        <div class="card-element-badge">
+          <span class="num" id="card-el-num">06</span>
+          <span class="sym" id="card-el-sym">C</span>
+        </div>
+
+        <div class="done-ribbon" id="done-ribbon">🎉 全部对话已完工 · 欢迎回来验收</div>
+
+        <div class="portrait-col">
+          <div class="portrait-arch-wrap">
+            <div class="arch-dashed"></div>
+            <div class="arch-inner"></div>
+            <img class="cat-portrait-img" id="cat-portrait" src="/assets/cat_carbon.png" alt="极其猫立绘" />
+            <div class="neon-floor"></div>
+          </div>
+        </div>
+
+        <div class="info-col">
+          <div class="eyebrow" id="card-eyebrow">GEMINI 4 SQUAD // ANTIGRAVITY AGENT</div>
+          <h1 class="hero-title">Gemini 4 <span class="accent-word" id="card-accent-name">Carbon</span></h1>
+          <div class="role-row">
+            <span class="cat-name-pill" id="card-cat-name">碳碳猫</span>
+            <span class="role-title" id="card-role-title">暗夜架构师</span>
+          </div>
+
+          <div class="dialog-box">
+            <div class="dialog-header">
+              <div class="dialog-meta-left">
+                <span class="meta-item">🖥 This Computer</span>
+                <span class="meta-item" id="meta-workspace">📁 Gemini workspace</span>
+                <span class="meta-item" id="meta-branch">⎇ Local Checkout</span>
+              </div>
+              <div class="dialog-meta-right">
+                <span class="speech-source-tag" id="speech-source-tag">📜 台本</span>
+                <span class="dialog-state-label" id="dialog-state-label">WORKING</span>
+              </div>
+            </div>
+
+            <div class="dialog-speech">
+              <span id="speech-typed">正在深度推理、拆解方案与重构核心架构...</span><span class="speech-cursor"></span>
+            </div>
+
+            <div class="dialog-footer">
+              <div class="model-pill">
+                <span class="spark">✦</span>
+                <span id="card-model-pill">Gemini 4 Carbon • High</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-sweep"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tags-row" id="card-tags"></div>
+        </div>
+      </section>
+    </main>
+
+    <button class="wakeup-hint" id="wakeup-hint" type="button">按 Esc 或轻动键鼠退出待机</button>
+
+    <!-- Bottom Infinite Marquee -->
+    <footer class="marquee-bar">
+      <div class="marquee-track" id="marquee-track"></div>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const qs = new URLSearchParams(window.location.search);
+      const TOKEN = window.__JIQICAT_TOKEN__ || qs.get('token') || '';
+      const IS_FULLSCREEN = qs.get('fullscreen') === '1';
+      const FORCE_MODE = qs.get('forceMode') || '';
+      const FORCE_CAT = (qs.get('cat') || '').toLowerCase();
+
+      const DEFAULT_CATS = [
+        {
+          id: 'carbon', number: '06', symbol: 'C', name: 'Carbon', catName: '碳碳猫', role: '暗夜架构师',
+          modelPill: 'Gemini 4 Carbon • High',
+          tags: ['#异色瞳·粉金', '#虹彩挑染长发', '#Antigravity架构担当'],
+          accentFrom: '#a855f7', accentTo: '#ec4899', glowRgba: 'rgba(168, 85, 247, 0.36)',
+          portrait: '/assets/cat_carbon.png', mini: '/assets/mini_carbon.png',
+        },
+        {
+          id: 'argon', number: '18', symbol: 'Ar', name: 'Argon', catName: '氩氩猫', role: '赛博排障官',
+          modelPill: 'Gemini 4 Argon • Medium',
+          tags: ['#赛博紫护目镜', '#双丸子头星卡', '#Bug零容忍'],
+          accentFrom: '#818cf8', accentTo: '#38bdf8', glowRgba: 'rgba(129, 140, 248, 0.36)',
+          portrait: '/assets/cat_argon.png', mini: '/assets/mini_argon.png',
+        },
+        {
+          id: 'hydrogen', number: '01', symbol: 'H', name: 'Hydrogen', catName: '氢氢猫', role: '轻盈极速喵',
+          modelPill: 'Gemini 4 Hydrogen • Fast',
+          tags: ['#反转异色瞳·金粉', '#蓬松彩虹渐变发', '#超低延迟极速输出'],
+          accentFrom: '#38bdf8', accentTo: '#34d399', glowRgba: 'rgba(56, 189, 248, 0.36)',
+          portrait: '/assets/cat_hydrogen.png', mini: '/assets/mini_hydrogen.png',
+        },
+        {
+          id: 'neon', number: '10', symbol: 'Ne', name: 'Neon', catName: '氖氖猫', role: '霓虹全能王',
+          modelPill: 'Gemini 4 Neon • Orchestrator',
+          tags: ['#电光钴蓝双发髻', '#四芒星发卡', '#全能主力推进中'],
+          accentFrom: '#60a5fa', accentTo: '#f472b6', glowRgba: 'rgba(96, 165, 250, 0.38)',
+          portrait: '/assets/cat_neon.png', mini: '/assets/mini_neon.png',
+        },
+      ];
+
+      let cats = DEFAULT_CATS;
+      let liveState = null;
+      let currentIdx = Math.max(0, cats.findIndex((c) => c.id === FORCE_CAT));
+      let slideDurationMs = 6000;
+      let slideStartedAt = performance.now();
+      let isDoneMode = FORCE_MODE === 'STANDBY_DONE';
+      let lineCursors = { carbon: 0, argon: 0, hydrogen: 0, neon: 0 };
+      let typeTimer = null;
+      let dismissing = false;
+      const pageLoadedAt = performance.now();
+      let initialMouse = null;
+
+      // DOM refs
+      const switcherEl = document.getElementById('cat-switcher');
+      const heroCardEl = document.getElementById('hero-card');
+      const portraitEl = document.getElementById('cat-portrait');
+      const cardElNum = document.getElementById('card-el-num');
+      const cardElSym = document.getElementById('card-el-sym');
+      const cardEyebrow = document.getElementById('card-eyebrow');
+      const cardAccentName = document.getElementById('card-accent-name');
+      const cardCatName = document.getElementById('card-cat-name');
+      const cardRoleTitle = document.getElementById('card-role-title');
+      const cardModelPill = document.getElementById('card-model-pill');
+      const cardTagsEl = document.getElementById('card-tags');
+      const metaWorkspace = document.getElementById('meta-workspace');
+      const metaBranch = document.getElementById('meta-branch');
+      const speechSourceTag = document.getElementById('speech-source-tag');
+      const dialogStateLabel = document.getElementById('dialog-state-label');
+      const speechTypedEl = document.getElementById('speech-typed');
+      const ringProgress = document.getElementById('ring-progress');
+      const ringSymbol = document.getElementById('ring-symbol');
+      const ringStop1 = document.getElementById('ring-stop-1');
+      const ringStop2 = document.getElementById('ring-stop-2');
+      const topStatusPill = document.getElementById('top-status-pill');
+      const topStatusText = document.getElementById('top-status-text');
+      const topRightPill = document.getElementById('top-right-pill');
+      const peekLeftBadge = document.getElementById('peek-left-badge');
+      const peekRightBadge = document.getElementById('peek-right-badge');
+      const marqueeTrack = document.getElementById('marquee-track');
+      const wakeupHint = document.getElementById('wakeup-hint');
+
+      const RING_CIRCUMFERENCE = 2 * Math.PI * 18;
+
+      function authHeaders() {
+        const h = { 'Content-Type': 'application/json' };
+        if (TOKEN) h['x-sidecar-token'] = TOKEN;
+        return h;
+      }
+
+      function dismissStandby() {
+        if (dismissing) return;
+        dismissing = true;
+        const url = `/api/dismiss${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ''}`;
+        try {
+          fetch(url, { method: 'POST', headers: authHeaders(), body: '{}', keepalive: true }).catch(() => {});
+        } catch {}
+      }
+
+      wakeupHint.addEventListener('click', dismissStandby);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          dismissStandby();
+          return;
+        }
+        if (IS_FULLSCREEN && performance.now() - pageLoadedAt > 1800) {
+          dismissStandby();
+        }
+      });
+
+      if (IS_FULLSCREEN) {
+        window.addEventListener('mousemove', (e) => {
+          if (performance.now() - pageLoadedAt < 1800) {
+            initialMouse = { x: e.clientX, y: e.clientY };
+            return;
+          }
+          if (!initialMouse) {
+            initialMouse = { x: e.clientX, y: e.clientY };
+            return;
+          }
+          const dist = Math.hypot(e.clientX - initialMouse.x, e.clientY - initialMouse.y);
+          if (dist > 18) dismissStandby();
+        });
+        window.addEventListener('mousedown', () => {
+          if (performance.now() - pageLoadedAt > 1500) dismissStandby();
+        });
+      }
+
+      function renderSwitcher() {
+        switcherEl.innerHTML = '';
+        cats.forEach((cat, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `cat-tab${idx === currentIdx ? ' active' : ''}`;
+          btn.innerHTML = `<span class="el-code">${cat.number} ${cat.symbol}</span><span>${cat.name}</span>`;
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            switchToCat(idx, true);
+          });
+          switcherEl.appendChild(btn);
+        });
+      }
+
+      let lastMarqueeDoneFlag = null;
+      function renderMarquee(doneFlag) {
+        if (lastMarqueeDoneFlag === doneFlag) return;
+        lastMarqueeDoneFlag = doneFlag;
+
+        const items = doneFlag
+          ? [
+              { text: '🎉 ANTIGRAVITY 所有对话已干完活 · 请动动键鼠回来验收', avatar: cats[3].mini },
+              { text: 'MISSION COMPLETE · 极其猫小队全员待命', avatar: cats[0].mini },
+              { text: 'GEMINI 4 CARBON · ARGON · HYDROGEN · NEON · READY', avatar: cats[1].mini },
+              { text: '成果已稳稳放入对话窗口 · 轻触键盘或鼠标立即返回', avatar: cats[2].mini },
+            ]
+          : [
+              { text: 'ANTIGRAVITY 正在全速干活中 · 请安心摸鱼', avatar: cats[1].mini },
+              { text: 'GEMINI 4 CARBON · ARGON · HYDROGEN · NEON', avatar: cats[2].mini },
+              { text: '极其猫小队全员在线 · VIBE CODING IN PROGRESS', avatar: cats[3].mini },
+              { text: '请勿打扰 · FULLSCREEN LOOP STANDBY', avatar: cats[0].mini },
+            ];
+
+        const makeGroup = () => {
+          const g = document.createElement('div');
+          g.className = 'marquee-group';
+          for (const it of items) {
+            const span = document.createElement('span');
+            span.className = 'marquee-item';
+            span.innerHTML = `<span class="marquee-star">✦</span><span>${it.text}</span><img class="mini-avatar" src="${it.avatar}" alt="" />`;
+            g.appendChild(span);
+          }
+          return g;
+        };
+
+        marqueeTrack.innerHTML = '';
+        marqueeTrack.appendChild(makeGroup());
+        marqueeTrack.appendChild(makeGroup());
+      }
+
+      function pickSpeechItem(catId) {
+        const pools = liveState && liveState.speechPools ? liveState.speechPools : null;
+        const pool = pools && Array.isArray(pools[catId]) && pools[catId].length > 0 ? pools[catId] : null;
+        if (!pool) {
+          const fallbacks = {
+            carbon: isDoneMode ? '🎉 架构与推理全部收工啦！快回来验收吧~' : '正在深度推理、拆解方案与重构核心架构...',
+            argon: isDoneMode ? '🎉 排障与校验全部通过！随时等你检阅！' : '正在扫描代码库、定位隐患并精准修复中...',
+            hydrogen: isDoneMode ? '🎉 极速交付完成！成果已经乖乖摆在对话框里~' : '正在极速响应、流式生成代码与文档中...',
+            neon: isDoneMode ? '🎉 所有 Antigravity 对话已全部干完活！欢迎验收！' : '正在全力编排多任务、冲刺交付最终成果...',
+          };
+          return { text: fallbacks[catId] || '正在全速干活中...', source: 'script' };
+        }
+        const cur = lineCursors[catId] || 0;
+        const picked = pool[cur % pool.length];
+        lineCursors[catId] = (cur + 1) % pool.length;
+        return picked;
+      }
+
+      function startTypewriter(fullText, source) {
+        if (typeTimer) clearInterval(typeTimer);
+        if (source === 'ai') {
+          speechSourceTag.textContent = '✨ AI 实时';
+          speechSourceTag.className = 'speech-source-tag ai';
+        } else {
+          speechSourceTag.textContent = '📜 台本';
+          speechSourceTag.className = 'speech-source-tag';
+        }
+
+        const chars = Array.from(fullText || '');
+        if (qs.get('instantText') === '1') {
+          speechTypedEl.textContent = fullText;
+          return;
+        }
+        let pos = 0;
+        speechTypedEl.textContent = '';
+        const stepMs = Math.max(24, Math.min(54, Math.floor(1900 / Math.max(12, chars.length))));
+        typeTimer = setInterval(() => {
+          pos += 1;
+          speechTypedEl.textContent = chars.slice(0, pos).join('');
+          if (pos >= chars.length) {
+            clearInterval(typeTimer);
+            typeTimer = null;
+          }
+        }, stepMs);
+      }
+
+      function applyCatVisuals(cat) {
+        const root = document.documentElement.style;
+        root.setProperty('--accent-from', cat.accentFrom);
+        root.setProperty('--accent-to', cat.accentTo);
+        root.setProperty('--glow-color', cat.glowRgba);
+
+        ringStop1.setAttribute('stop-color', isDoneMode ? '#34d399' : cat.accentFrom);
+        ringStop2.setAttribute('stop-color', isDoneMode ? '#facc15' : cat.accentTo);
+        ringSymbol.textContent = cat.symbol;
+
+        cardElNum.textContent = cat.number;
+        cardElSym.textContent = cat.symbol;
+        portraitEl.src = cat.portrait;
+        portraitEl.alt = `${cat.fullTitle} ${cat.catName}`;
+        cardAccentName.textContent = cat.name;
+        cardCatName.textContent = cat.catName;
+        cardRoleTitle.textContent = cat.role;
+        cardModelPill.textContent = cat.modelPill;
+
+        cardTagsEl.innerHTML = '';
+        cat.tags.forEach((t) => {
+          const s = document.createElement('span');
+          s.className = 'tag-pill';
+          s.textContent = t;
+          cardTagsEl.appendChild(s);
+        });
+
+        const prevCat = cats[(currentIdx - 1 + cats.length) % cats.length];
+        const nextCat = cats[(currentIdx + 1) % cats.length];
+        peekLeftBadge.textContent = `${prevCat.number} ${prevCat.symbol}`;
+        peekRightBadge.textContent = `${nextCat.number} ${nextCat.symbol}`;
+
+        const speech = pickSpeechItem(cat.id);
+        startTypewriter(speech.text, speech.source);
+        renderSwitcher();
+      }
+
+      function switchToCat(targetIdx, animate = true) {
+        const nextIdx = ((targetIdx % cats.length) + cats.length) % cats.length;
+        slideStartedAt = performance.now();
+        if (!animate) {
+          currentIdx = nextIdx;
+          applyCatVisuals(cats[currentIdx]);
+          return;
+        }
+        heroCardEl.classList.add('slide-out-left');
+        setTimeout(() => {
+          currentIdx = nextIdx;
+          applyCatVisuals(cats[currentIdx]);
+          heroCardEl.classList.remove('slide-out-left');
+          heroCardEl.classList.add('slide-in-right');
+          void heroCardEl.offsetWidth;
+          heroCardEl.classList.remove('slide-in-right');
+        }, 240);
+      }
+
+      function syncModeAndMeta(state) {
+        const wasDone = isDoneMode;
+        const nextDone = FORCE_MODE ? FORCE_MODE === 'STANDBY_DONE' : state.mode === 'STANDBY_DONE';
+        isDoneMode = nextDone;
+        document.body.classList.toggle('is-done', isDoneMode);
+        topStatusPill.classList.toggle('is-done', isDoneMode);
+
+        const activeCount = state.activity ? state.activity.activeCount : 0;
+        const wsName = (state.activity && state.activity.primaryWorkspace) || 'Gemini workspace';
+
+        metaWorkspace.textContent = `📁 ${wsName}`;
+        if (isDoneMode) {
+          topStatusText.textContent = '已干完活 · READY';
+          topRightPill.textContent = 'ALL TASKS COMPLETE · 动动键鼠返回';
+          cardEyebrow.textContent = 'ALL MISSIONS COMPLETE // READY FOR REVIEW';
+          dialogStateLabel.textContent = 'READY ✓';
+          metaBranch.textContent = '✓ All Done';
+        } else {
+          topStatusText.textContent = activeCount > 1 ? `正在干活中 (${activeCount} 线程) · WORKING` : '正在干活中 · WORKING';
+          topRightPill.textContent = 'VIBE CODING · 请勿打扰';
+          cardEyebrow.textContent = 'GEMINI 4 SQUAD // ANTIGRAVITY AGENT';
+          dialogStateLabel.textContent = 'WORKING';
+          metaBranch.textContent = activeCount > 0 ? `⎇ ${activeCount} Active · ${state.activity.elapsedLabel || '运行中'}` : '⎇ Local Checkout';
+        }
+
+        if (state.config && state.config.slideDurationSec) {
+          slideDurationMs = Math.max(3, state.config.slideDurationSec) * 1000;
+        }
+
+        renderMarquee(isDoneMode);
+
+        // If transitioning into DONE mode, immediately switch speech to celebration text
+        if (wasDone !== isDoneMode) {
+          const speech = pickSpeechItem(cats[currentIdx].id);
+          startTypewriter(speech.text, speech.source);
+          const cat = cats[currentIdx];
+          ringStop1.setAttribute('stop-color', isDoneMode ? '#34d399' : cat.accentFrom);
+          ringStop2.setAttribute('stop-color', isDoneMode ? '#facc15' : cat.accentTo);
+        }
+      }
+
+      function applyServerState(state) {
+        if (!state || typeof state !== 'object') return;
+        const isFirst = !liveState;
+        liveState = state;
+        if (Array.isArray(state.cats) && state.cats.length === 4) {
+          cats = state.cats;
+        }
+        syncModeAndMeta(state);
+
+        if (isFirst) {
+          if (!FORCE_CAT && state.config && state.config.lockActiveModelCat && state.activity && state.activity.primaryModelCat) {
+            const lockedIdx = cats.findIndex((c) => c.id === state.activity.primaryModelCat);
+            if (lockedIdx >= 0) currentIdx = lockedIdx;
+          }
+          applyCatVisuals(cats[currentIdx]);
+        }
+      }
+
+      // Main animation loop (countdown ring + auto slide)
+      function tickLoop(now) {
+        const elapsed = now - slideStartedAt;
+        const progress = Math.min(1, elapsed / slideDurationMs);
+        ringProgress.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - progress));
+
+        if (elapsed >= slideDurationMs) {
+          const lockedCat =
+            !FORCE_CAT &&
+            liveState &&
+            liveState.config &&
+            liveState.config.lockActiveModelCat &&
+            liveState.activity &&
+            liveState.activity.primaryModelCat;
+
+          if (lockedCat) {
+            const lockedIdx = cats.findIndex((c) => c.id === lockedCat);
+            if (lockedIdx >= 0 && lockedIdx !== currentIdx) {
+              switchToCat(lockedIdx, true);
+            } else {
+              slideStartedAt = now;
+              const speech = pickSpeechItem(cats[currentIdx].id);
+              startTypewriter(speech.text, speech.source);
+            }
+          } else {
+            switchToCat(currentIdx + 1, true);
+          }
+        }
+        requestAnimationFrame(tickLoop);
+      }
+
+      // ================= SPARKLE PARTICLE CANVAS =================
+      const canvas = document.getElementById('sparkle-canvas');
+      const ctx = canvas.getContext('2d');
+      let particles = [];
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function initParticles() {
+        particles = [];
+        for (let i = 0; i < 46; i++) {
+          particles.push({
+            x: Math.random() * window.innerWidth,
+            y: Math.random() * window.innerHeight,
+            size: i % 4 === 0 ? 5 + Math.random() * 6 : 1.3 + Math.random() * 2.2,
+            isStar: i % 4 === 0,
+            vy: -0.14 - Math.random() * 0.28,
+            vx: (Math.random() - 0.5) * 0.12,
+            phase: Math.random() * Math.PI * 2,
+            speed: 0.015 + Math.random() * 0.025,
+          });
+        }
+      }
+
+      function drawFourPointStar(x, y, r, alpha, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        const inner = r * 0.24;
+        for (let i = 0; i < 8; i++) {
+          const rad = i % 2 === 0 ? r : inner;
+          const ang = (i * Math.PI) / 4;
+          const px = Math.cos(ang) * rad;
+          const py = Math.sin(ang) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function renderParticles() {
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        const cat = cats[currentIdx] || DEFAULT_CATS[0];
+        const c1 = isDoneMode ? '#34d399' : cat.accentFrom;
+        const c2 = isDoneMode ? '#facc15' : cat.accentTo;
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.phase += p.speed;
+          if (p.y < -20) { p.y = window.innerHeight + 20; p.x = Math.random() * window.innerWidth; }
+          if (p.x < -20) p.x = window.innerWidth + 20;
+          if (p.x > window.innerWidth + 20) p.x = -20;
+
+          const twinkle = 0.22 + 0.72 * ((Math.sin(p.phase) + 1) * 0.5);
+          const color = i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? c1 : c2;
+          if (p.isStar) {
+            drawFourPointStar(p.x, p.y, p.size, twinkle, color);
+          } else {
+            ctx.save();
+            ctx.globalAlpha = twinkle * 0.75;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+        requestAnimationFrame(renderParticles);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+      initParticles();
+      requestAnimationFrame(renderParticles);
+
+      // Connect SSE + initial fetch
+      renderMarquee(isDoneMode);
+      applyCatVisuals(cats[currentIdx]);
+      requestAnimationFrame(tickLoop);
+
+      fetch('/api/state')
+        .then((r) => r.json())
+        .then(applyServerState)
+        .catch(() => {});
+
+      function connectSse() {
+        const es = new EventSource('/api/stream');
+        es.onmessage = (ev) => {
+          try {
+            applyServerState(JSON.parse(ev.data));
+          } catch {}
+        };
+        es.onerror = () => {
+          es.close();
+          setTimeout(connectSse, 2500);
+        };
+      }
+      connectSse();
+    })();
+  </script>
+</body>
+</html>

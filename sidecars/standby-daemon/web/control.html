@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>极其猫待机屏保 · 控制面板</title>
+  <script src="/preload.js"></script>
+  <style>
+    :root {
+      --bg: #0b0e19;
+      --surface: #131728;
+      --surface-2: #191f35;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f1f5f9;
+      --text-dim: #94a3b8;
+      --accent-1: #818cf8;
+      --accent-2: #ec4899;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --font-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+      --font-mono: "Cascadia Code", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.5;
+      padding: 16px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+    }
+
+    /* Header */
+    .header-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: linear-gradient(135deg, rgba(129, 140, 248, 0.14), rgba(236, 72, 153, 0.12)), var(--surface);
+      border-color: rgba(129, 140, 248, 0.28);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand img {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(129, 140, 248, 0.65);
+      box-shadow: 0 0 16px rgba(129, 140, 248, 0.35);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .brand p {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+    .badge.live { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.35); }
+    .badge.standby { background: rgba(168, 85, 247, 0.22); color: #e9d5ff; border: 1px solid rgba(168, 85, 247, 0.45); }
+    .badge.done { background: rgba(250, 204, 21, 0.18); color: #fde68a; border: 1px solid rgba(250, 204, 21, 0.4); }
+
+    /* Toggle Switch */
+    .switch-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      border-radius: 999px;
+      background: #28314d;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transition: background 0.25s ease;
+    }
+
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .switch.on {
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+    }
+    .switch.on::after { transform: translateX(20px); }
+
+    /* Section Titles */
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+    .sec-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #e2e8f0;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    /* Telemetry Grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .stat-label {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      margin-bottom: 4px;
+    }
+
+    .stat-val {
+      font-size: 16px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      color: #ffffff;
+    }
+
+    .stat-sub {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .idle-bar-track {
+      margin-top: 8px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .idle-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent-1), var(--accent-2));
+      transition: width 0.4s linear;
+    }
+
+    /* Buttons */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button.btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button.btn:hover {
+      border-color: rgba(129, 140, 248, 0.55);
+      background: #202845;
+    }
+
+    button.btn.primary {
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(129, 140, 248, 0.32);
+    }
+
+    button.btn.primary:hover { filter: brightness(1.08); }
+
+    button.btn.success {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+    }
+
+    button.btn.danger {
+      background: rgba(248, 113, 113, 0.14);
+      border-color: rgba(248, 113, 113, 0.4);
+      color: #fecaca;
+    }
+
+    button.btn.chip {
+      padding: 5px 10px;
+      font-size: 11.5px;
+      border-radius: 999px;
+    }
+
+    button.btn.chip.active {
+      background: rgba(129, 140, 248, 0.24);
+      border-color: rgba(129, 140, 248, 0.7);
+      color: #ffffff;
+    }
+
+    /* Form Controls */
+    .form-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    label.lbl {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+
+    .hint {
+      font-size: 11.5px;
+      color: var(--text-dim);
+    }
+
+    input[type="number"], input[type="text"], select, textarea {
+      width: 100%;
+      background: #0e1221;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 8px 11px;
+      color: #f8fafc;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent-1);
+    }
+
+    textarea.code-editor {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      min-height: 210px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    /* Segmented mode buttons */
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: #0e1221;
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      padding: 7px 8px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .seg-btn.active {
+      background: linear-gradient(135deg, rgba(129, 140, 248, 0.32), rgba(236, 72, 153, 0.28));
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+    }
+
+    /* Active conversation list */
+    .conv-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .conv-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 12px;
+    }
+
+    .conv-item .left {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* AI speech preview list */
+    .ai-preview {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0e1221;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 12px;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      padding: 9px 15px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(129, 140, 248, 0.5);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 99;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <section class="card header-card">
+      <div class="brand">
+        <img src="/assets/mini_neon.png" alt="极其猫" />
+        <div>
+          <h1>极其猫待机屏保</h1>
+          <p>任意对话干活 + 键鼠空闲自动弹出全屏动画</p>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="badge" id="mode-badge">待机监控中</span>
+        <label class="switch-wrap" title="启用/暂停自动待机屏保">
+          <div class="switch on" id="toggle-enabled"></div>
+        </label>
+      </div>
+    </section>
+
+    <!-- Live Status & Quick Actions -->
+    <section class="card">
+      <div class="sec-head">
+        <span class="sec-title">📡 实时监控与快速预览</span>
+        <button class="btn chip" id="btn-reset-activity" type="button" title="如遇异常卡死在干活状态可一键复位">↺ 重置干活状态</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">Antigravity 干活状态</div>
+          <div class="stat-val" id="stat-active">空闲中 (0)</div>
+          <div class="stat-sub" id="stat-workspace">暂无运行中的对话</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">键鼠空闲计时</div>
+          <div class="stat-val" id="stat-idle">00:00 / 05:00</div>
+          <div class="idle-bar-track"><div class="idle-bar-fill" id="idle-bar-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="conv-list" id="conv-list"></div>
+
+      <div class="btn-row" style="margin-top:12px;">
+        <button class="btn primary" id="btn-preview-work" type="button">🎬 立即全屏预览（干活态）</button>
+        <button class="btn success" id="btn-preview-done" type="button">🎉 预览完工态</button>
+        <button class="btn" id="btn-ai-now" type="button">✨ 立即生成 AI 台词</button>
+        <button class="btn danger" id="btn-dismiss" type="button" style="display:none;">⏹ 关闭全屏</button>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="card">
+      <div class="sec-head">
+        <span class="sec-title">⚙️ 触发与极其猫台词配置</span>
+      </div>
+
+      <div class="form-grid">
+        <!-- Idle threshold -->
+        <div class="field">
+          <div class="field-row">
+            <label class="lbl" for="input-idle-sec">键鼠空闲触发时间（秒）</label>
+            <div class="btn-row">
+              <button class="btn chip" data-idle="10" type="button">10秒测试</button>
+              <button class="btn chip" data-idle="60" type="button">1分钟</button>
+              <button class="btn chip" data-idle="180" type="button">3分钟</button>
+              <button class="btn chip" data-idle="300" type="button">5分钟</button>
+              <button class="btn chip" data-idle="600" type="button">10分钟</button>
+            </div>
+          </div>
+          <input id="input-idle-sec" type="number" min="3" max="7200" value="300" />
+        </div>
+
+        <!-- Speech mode -->
+        <div class="field">
+          <label class="lbl">极其猫对话框台词模式</label>
+          <div class="segmented" id="speech-mode-seg">
+            <button class="seg-btn active" data-mode="hybrid" type="button">✨ 混合双模式</button>
+            <button class="seg-btn" data-mode="script" type="button">📜 纯预设台本</button>
+            <button class="seg-btn" data-mode="ai" type="button">🤖 纯 AI 实时</button>
+          </div>
+          <div class="hint" id="speech-mode-hint">混合模式：每 60 秒用 flash_lite 结合当前干活上下文生成新台词，并与预设台本交替轮播。</div>
+        </div>
+
+        <!-- Script pack & slide duration -->
+        <div class="stats-grid">
+          <div class="field">
+            <label class="lbl" for="select-pack">预设台本主题包</label>
+            <select id="select-pack"></select>
+          </div>
+          <div class="field">
+            <label class="lbl" for="input-slide-sec">卡片切换周期（秒）</label>
+            <input id="input-slide-sec" type="number" min="3" max="30" value="6" />
+          </div>
+        </div>
+
+        <!-- AI settings -->
+        <div class="stats-grid">
+          <div class="field">
+            <label class="lbl" for="select-ai-model">AI 台词生成模型</label>
+            <select id="select-ai-model">
+              <option value="flash_lite">flash_lite（极速最省额度·推荐）</option>
+              <option value="flash">flash（均衡创意）</option>
+              <option value="pro">pro（高创意）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="lbl" for="input-ai-interval">AI 刷新间隔（秒）</label>
+            <input id="input-ai-interval" type="number" min="20" max="600" value="60" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="input-ai-style">AI 台词额外人设/风格提示（可选）</label>
+          <input id="input-ai-style" type="text" placeholder="例如：多讲程序员冷笑话、语气傲娇一点、带上深夜加油鼓励" />
+        </div>
+
+        <!-- Behavior toggles -->
+        <div class="field-row">
+          <div>
+            <div class="lbl">优先锁定当前干活模型对应的猫猫</div>
+            <div class="hint">关闭时按视频节奏自动轮播 4 只极其猫</div>
+          </div>
+          <div class="switch" id="toggle-lock-cat"></div>
+        </div>
+
+        <div class="field-row">
+          <div>
+            <div class="lbl">所有对话干完活后自动关闭全屏</div>
+            <div class="hint">默认关闭：保留全屏并切换为「🎉 已干完活 · READY」直到动键鼠</div>
+          </div>
+          <div class="switch" id="toggle-auto-close"></div>
+        </div>
+      </div>
+
+      <div class="ai-preview" id="ai-status-box">
+        <div><strong>AI 引擎状态：</strong><span id="ai-status-text">尚未触发实时生成</span></div>
+      </div>
+    </section>
+
+    <!-- Script Editor -->
+    <section class="card">
+      <div class="sec-head">
+        <span class="sec-title">📜 自定义台本编辑器（JSON）</span>
+        <div class="btn-row">
+          <button class="btn chip" id="btn-save-scripts" type="button">💾 保存台本</button>
+          <button class="btn chip" id="btn-reset-scripts" type="button">↩ 恢复默认</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-bottom:8px;">
+        支持动态变量：<code>{{workspace}}</code>（当前项目名）、<code>{{tool}}</code>（正在执行的动作）、<code>{{activeCount}}</code>（活跃对话数）、<code>{{elapsed}}</code>（已运行时长）。
+      </div>
+      <textarea class="code-editor" id="scripts-editor" spellcheck="false"></textarea>
+    </section>
+  </div>
+
+  <div class="toast" id="toast">已保存</div>
+
+  <script>
+    (() => {
+      const qs = new URLSearchParams(window.location.search);
+      const TOKEN = window.__JIQICAT_TOKEN__ || qs.get('token') || '';
+
+      let latestState = null;
+      let scriptsLoaded = false;
+
+      const el = (id) => document.getElementById(id);
+      const modeBadge = el('mode-badge');
+      const toggleEnabled = el('toggle-enabled');
+      const toggleLockCat = el('toggle-lock-cat');
+      const toggleAutoClose = el('toggle-auto-close');
+      const statActive = el('stat-active');
+      const statWorkspace = el('stat-workspace');
+      const statIdle = el('stat-idle');
+      const idleBarFill = el('idle-bar-fill');
+      const convList = el('conv-list');
+      const btnDismiss = el('btn-dismiss');
+      const inputIdleSec = el('input-idle-sec');
+      const inputSlideSec = el('input-slide-sec');
+      const selectPack = el('select-pack');
+      const selectAiModel = el('select-ai-model');
+      const inputAiInterval = el('input-ai-interval');
+      const inputAiStyle = el('input-ai-style');
+      const speechModeHint = el('speech-mode-hint');
+      const aiStatusText = el('ai-status-text');
+      const scriptsEditor = el('scripts-editor');
+      const toastEl = el('toast');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      async function apiPost(path, body = {}) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (TOKEN) headers['x-sidecar-token'] = TOKEN;
+        const res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      }
+
+      function fmtMMSS(ms) {
+        const s = Math.max(0, Math.floor(ms / 1000));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      }
+
+      async function savePatch(patch, toastMsg = '配置已保存') {
+        try {
+          await apiPost('/api/config', patch);
+          if (toastMsg) showToast(toastMsg);
+        } catch (err) {
+          showToast(`保存失败：${err.message}`);
+        }
+      }
+
+      function renderState(s) {
+        latestState = s;
+        const cfg = s.config || {};
+        const act = s.activity || {};
+
+        toggleEnabled.classList.toggle('on', Boolean(cfg.enabled));
+        toggleLockCat.classList.toggle('on', Boolean(cfg.lockActiveModelCat));
+        toggleAutoClose.classList.toggle('on', Boolean(cfg.autoCloseOnDone));
+
+        if (!cfg.enabled && s.mode === 'IDLE') {
+          modeBadge.textContent = '已暂停';
+          modeBadge.className = 'badge';
+        } else if (s.mode === 'STANDBY_WORKING') {
+          modeBadge.textContent = s.manualPreview ? '全屏预览中' : '全屏待机中';
+          modeBadge.className = 'badge standby';
+        } else if (s.mode === 'STANDBY_DONE') {
+          modeBadge.textContent = '全屏完工提示中';
+          modeBadge.className = 'badge done';
+        } else {
+          modeBadge.textContent = act.activeCount > 0 ? '监控中 · 干活倒计时' : '待机监控中';
+          modeBadge.className = 'badge live';
+        }
+
+        btnDismiss.style.display = s.mode !== 'IDLE' || (s.window && s.window.isOpen) ? 'inline-flex' : 'none';
+
+        // Telemetry
+        if (act.activeCount > 0) {
+          statActive.textContent = `干活中 (${act.activeCount})`;
+          statActive.style.color = '#34d399';
+          statWorkspace.textContent = `${act.primaryWorkspace} · ${act.primaryToolLabel}`;
+        } else {
+          statActive.textContent = '空闲中 (0)';
+          statActive.style.color = '#94a3b8';
+          statWorkspace.textContent = '等待任意 Antigravity 对话开工';
+        }
+
+        const idleMs = s.idleMs || 0;
+        const threshMs = s.idleThresholdMs || 300000;
+        statIdle.textContent = `${fmtMMSS(idleMs)} / ${fmtMMSS(threshMs)}`;
+        idleBarFill.style.width = `${Math.min(100, (idleMs / Math.max(1000, threshMs)) * 100)}%`;
+
+        // Active conversation items
+        convList.innerHTML = '';
+        if (Array.isArray(act.activeConversations) && act.activeConversations.length > 0) {
+          act.activeConversations.forEach((c) => {
+            const row = document.createElement('div');
+            row.className = 'conv-item';
+            row.innerHTML = `<div class="left">🟢 <strong>${c.workspaceName}</strong> · ${c.toolLabel}${c.taskHint ? ` — ${c.taskHint}` : ''}</div><span style="color:#94a3b8;flex-shrink:0;">${c.modelName || 'auto'}</span>`;
+            convList.appendChild(row);
+          });
+        }
+
+        // Sync inputs only when not focused so typing isn't overwritten
+        if (document.activeElement !== inputIdleSec) inputIdleSec.value = cfg.idleThresholdSec ?? 300;
+        if (document.activeElement !== inputSlideSec) inputSlideSec.value = cfg.slideDurationSec ?? 6;
+        if (document.activeElement !== inputAiInterval) inputAiInterval.value = cfg.aiIntervalSec ?? 60;
+        if (document.activeElement !== inputAiStyle) inputAiStyle.value = cfg.aiStylePrompt ?? '';
+        selectAiModel.value = cfg.aiModel || 'flash_lite';
+        if (selectPack.options.length > 0 && cfg.scriptPack) selectPack.value = cfg.scriptPack;
+
+        document.querySelectorAll('[data-idle]').forEach((b) => {
+          b.classList.toggle('active', Number(b.dataset.idle) === Number(cfg.idleThresholdSec));
+        });
+
+        document.querySelectorAll('#speech-mode-seg .seg-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.mode === cfg.speechMode);
+        });
+
+        const hints = {
+          hybrid: `混合模式：每 ${cfg.aiIntervalSec || 60} 秒用 ${cfg.aiModel || 'flash_lite'} 结合当前任务实时生成猫猫台词，并与预设台本自然穿插。`,
+          script: '纯台本模式：零模型额度消耗，仅使用下方台本库并自动填充真实项目名和工具动作。',
+          ai: `纯 AI 实时模式：优先全量播报 Antigravity (${cfg.aiModel || 'flash_lite'}) 现编的实况自言自语，异常时自动降级台本兜底。`,
+        };
+        speechModeHint.textContent = hints[cfg.speechMode] || hints.hybrid;
+
+        if (s.ai) {
+          const ts = s.ai.generatedAt ? `（更新于 ${new Date(s.ai.generatedAt).toLocaleTimeString()}）` : '';
+          aiStatusText.textContent = `${s.ai.message || '待命'}${ts}`;
+        }
+      }
+
+      async function loadScripts() {
+        try {
+          const res = await fetch('/api/scripts');
+          const data = await res.json();
+          const scripts = data.scripts || { packs: {} };
+          scriptsEditor.value = JSON.stringify(scripts, null, 2);
+          selectPack.innerHTML = '';
+          for (const [key, pack] of Object.entries(scripts.packs || {})) {
+            const opt = document.createElement('option');
+            opt.value = key;
+            opt.textContent = pack.label || key;
+            selectPack.appendChild(opt);
+          }
+          if (latestState && latestState.config && latestState.config.scriptPack) {
+            selectPack.value = latestState.config.scriptPack;
+          }
+          scriptsLoaded = true;
+        } catch {}
+      }
+
+      // Wire events
+      toggleEnabled.addEventListener('click', () => {
+        if (!latestState) return;
+        savePatch({ enabled: !latestState.config.enabled }, latestState.config.enabled ? '已暂停自动待机' : '已开启自动待机');
+      });
+
+      toggleLockCat.addEventListener('click', () => {
+        if (!latestState) return;
+        savePatch({ lockActiveModelCat: !latestState.config.lockActiveModelCat });
+      });
+
+      toggleAutoClose.addEventListener('click', () => {
+        if (!latestState) return;
+        savePatch({ autoCloseOnDone: !latestState.config.autoCloseOnDone });
+      });
+
+      document.querySelectorAll('[data-idle]').forEach((b) => {
+        b.addEventListener('click', () => savePatch({ idleThresholdSec: Number(b.dataset.idle) }, `已设为 ${b.textContent}`));
+      });
+
+      inputIdleSec.addEventListener('change', () => savePatch({ idleThresholdSec: Number(inputIdleSec.value) }));
+      inputSlideSec.addEventListener('change', () => savePatch({ slideDurationSec: Number(inputSlideSec.value) }));
+      inputAiInterval.addEventListener('change', () => savePatch({ aiIntervalSec: Number(inputAiInterval.value) }));
+      inputAiStyle.addEventListener('change', () => savePatch({ aiStylePrompt: inputAiStyle.value }));
+      selectAiModel.addEventListener('change', () => savePatch({ aiModel: selectAiModel.value }));
+      selectPack.addEventListener('change', () => savePatch({ scriptPack: selectPack.value }, '已切换台本主题包'));
+
+      document.querySelectorAll('#speech-mode-seg .seg-btn').forEach((b) => {
+        b.addEventListener('click', () => savePatch({ speechMode: b.dataset.mode }, `已切换为「${b.textContent.trim()}」`));
+      });
+
+      el('btn-preview-work').addEventListener('click', async () => {
+        try {
+          await apiPost('/api/preview/start', { mode: 'STANDBY_WORKING' });
+          showToast('已打开全屏预览（动键鼠或按 Esc 退出）');
+        } catch (err) {
+          showToast(`预览失败：${err.message}`);
+        }
+      });
+
+      el('btn-preview-done').addEventListener('click', async () => {
+        try {
+          await apiPost('/api/preview/start', { mode: 'STANDBY_DONE' });
+          showToast('已打开完工态全屏预览');
+        } catch (err) {
+          showToast(`预览失败：${err.message}`);
+        }
+      });
+
+      btnDismiss.addEventListener('click', async () => {
+        await apiPost('/api/dismiss', {});
+        showToast('已关闭全屏待机窗口');
+      });
+
+      el('btn-ai-now').addEventListener('click', async () => {
+        showToast('正在让 Antigravity 现编 4 只极其猫台词...');
+        try {
+          const r = await apiPost('/api/ai/generate', {});
+          showToast(r.ok ? '✨ 最新 AI 猫猫台词已就绪！' : `已自动降级台本：${r.ai?.message || ''}`);
+        } catch (err) {
+          showToast(`触发失败：${err.message}`);
+        }
+      });
+
+      el('btn-reset-activity').addEventListener('click', async () => {
+        await apiPost('/api/activity/reset', {});
+        showToast('已重置所有对话干活状态为空闲');
+      });
+
+      el('btn-save-scripts').addEventListener('click', async () => {
+        try {
+          const parsed = JSON.parse(scriptsEditor.value);
+          await apiPost('/api/scripts', { scripts: parsed });
+          await loadScripts();
+          showToast('💾 自定义台本已保存并即时生效！');
+        } catch (err) {
+          showToast(`台本 JSON 错误：${err.message}`);
+        }
+      });
+
+      el('btn-reset-scripts').addEventListener('click', async () => {
+        await apiPost('/api/scripts', { reset: true });
+        await loadScripts();
+        showToast('已恢复默认台本库');
+      });
+
+      // Init
+      loadScripts();
+      fetch('/api/state').then((r) => r.json()).then(renderState).catch(() => {});
+
+      function connectSse() {
+        const es = new EventSource('/api/stream');
+        es.onmessage = (ev) => {
+          try {
+            renderState(JSON.parse(ev.data));
+            if (!scriptsLoaded) loadScripts();
+          } catch {}
+        };
+        es.onerror = () => {
+          es.close();
+          setTimeout(connectSse, 2500);
+        };
+      }
+      connectSse();
+    })();
+  </script>
+</body>
+</html>
