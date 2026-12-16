@@ -9,6 +9,7 @@ const { spawnSync } = require('node:child_process');
 
 const { createStandbyDaemon } = require('../sidecars/standby-daemon/server');
 const { IdleMonitor } = require('../sidecars/standby-daemon/lib/idle-monitor');
+const { captureWindowsPrimaryScreen } = require('../sidecars/standby-daemon/lib/quote-capture');
 const { INTERNAL_CHATTER_MARKER } = require('../sidecars/standby-daemon/lib/paths');
 
 function runHookScript(payload, envExtra) {
@@ -32,7 +33,7 @@ test('E2E daemon + hook subprocess + token auth + idle trigger + done retention 
     token,
     dryRun: true,
     tickIntervalMs: 5000,
-    stateMachineOptions: { launchGraceMs: 0, wakeupThresholdMs: 1200, cooldownMs: 500 },
+    stateMachineOptions: { launchGraceMs: 0, wakeupThresholdMs: 1200, cooldownMs: 500, wakeDebounceMs: 0 },
   });
 
   try {
@@ -151,6 +152,32 @@ test('E2E daemon + hook subprocess + token auth + idle trigger + done retention 
     assert.equal(st.mode, 'STANDBY_CHILL');
     assert.equal(st.window.isOpen, true);
     assert.ok(st.chillSpeechPools && st.chillSpeechPools.neon.length > 0);
+
+    // 6. Capture thunder quote via shortcut endpoint -> saves PNG, persists history, and holds standby open despite idleMs=0!
+    const capRes = await fetch(`${baseUrl}/api/capture-quote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-sidecar-token': token },
+      body: JSON.stringify({
+        catId: 'neon',
+        catName: '氖氖猫',
+        fullTitle: 'Gemini 4 Neon',
+        text: '主人摸鱼超过 5 分钟，极其猫正式宣布接管键盘！',
+        source: 'ai',
+      }),
+    });
+    assert.equal(capRes.status, 200);
+    const capData = await capRes.json();
+    assert.equal(capData.ok, true);
+    assert.ok(fs.existsSync(capData.record.filePath));
+
+    // Pressing F9 reset OS idleMs to 0, yet capture hold MUST keep STANDBY_CHILL open!
+    daemon.idleMonitor.setMockIdleMs(0);
+    daemon.tick();
+    st = daemon.buildFullState();
+    assert.equal(st.mode, 'STANDBY_CHILL');
+    assert.equal(st.window.isOpen, true);
+    assert.equal(st.quotes.items.length, 1);
+    assert.match(st.quotes.items[0].text, /正式宣布接管键盘/);
   } finally {
     await daemon.stop();
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -176,5 +203,65 @@ test('Windows native IdleMonitor reads non-negative idle milliseconds from Win32
     assert.ok(sample >= 0 && Number.isFinite(sample), `Expected valid idle ms, got ${sample}`);
   } finally {
     monitor.stop();
+  }
+});
+
+test('soft exit transition holds window open during fade-out before closing cleanly', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jiqicat-softexit-'));
+  const daemon = createStandbyDaemon({
+    dataDir: tmpDir,
+    brainDir: null,
+    port: 0,
+    token: 'tok',
+    dryRun: true,
+    exitTransitionMs: 140,
+    tickIntervalMs: 5000,
+    stateMachineOptions: { launchGraceMs: 0, wakeDebounceMs: 0 },
+  });
+  try {
+    const { port } = await daemon.start();
+    const base = `http://127.0.0.1:${port}`;
+    await fetch(`${base}/api/preview/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'tok' },
+      body: JSON.stringify({ mode: 'STANDBY_WORKING' }),
+    });
+    assert.equal(daemon.buildFullState().window.isOpen, true);
+
+    await fetch(`${base}/api/dismiss`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'tok' },
+      body: '{}',
+    });
+    // Immediately after dismiss -> exiting=true, window still fading smoothly
+    const mid = daemon.buildFullState();
+    assert.equal(mid.exiting, true);
+    assert.equal(mid.window.isOpen, true);
+
+    // After 220ms -> fade completed, window cleanly closed
+    await new Promise((r) => setTimeout(r, 220));
+    const after = daemon.buildFullState();
+    assert.equal(after.exiting, false);
+    assert.equal(after.window.isOpen, false);
+  } finally {
+    await daemon.stop();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Windows DPI-aware screen capture writes a real PNG file without touching clipboard', async (t) => {
+  if (process.platform !== 'win32') {
+    t.skip('Windows-only screen capture test');
+    return;
+  }
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jiqicat-cap-'));
+  const outPng = path.join(tmpDir, 'screen_test.png');
+  try {
+    const res = await captureWindowsPrimaryScreen(outPng, { copyClipboard: false });
+    assert.equal(res.ok, true, `Capture failed: ${res.error}`);
+    assert.ok(fs.existsSync(outPng));
+    assert.ok(fs.statSync(outPng).size > 1000, 'Expected non-trivial PNG screenshot');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

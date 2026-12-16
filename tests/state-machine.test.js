@@ -31,7 +31,7 @@ test('stays IDLE if working but idle time is under 5 minutes', () => {
 });
 
 test('enters STANDBY_WORKING when working and idle >= 5 mins, then switches to STANDBY_DONE when work completes', () => {
-  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200, cooldownMs: 3000 });
+  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200, cooldownMs: 3000, wakeDebounceMs: 0 });
 
   // Enter standby at t=10000
   const r1 = sm.evaluate({
@@ -117,7 +117,7 @@ test('autoCloseOnDone exits standby immediately when all work finishes if user e
 });
 
 test('manual preview starts immediately even when disabled or idle=0, and exits on user input after grace', () => {
-  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200 });
+  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200, wakeDebounceMs: 0 });
   const r1 = sm.startManualPreview(5000, MODES.STANDBY_DONE);
   assert.equal(r1.mode, MODES.STANDBY_DONE);
   assert.equal(r1.enteredStandby, true);
@@ -131,7 +131,7 @@ test('manual preview starts immediately even when disabled or idle=0, and exits 
 });
 
 test('showWhenIdle enters STANDBY_CHILL with no active work, upgrades to STANDBY_WORKING when work starts, and wakes on input', () => {
-  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200, cooldownMs: 3000 });
+  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200, cooldownMs: 3000, wakeDebounceMs: 0 });
 
   // No active work + showWhenIdle=true + idle >= 5 mins -> STANDBY_CHILL
   const r1 = sm.evaluate({
@@ -178,4 +178,33 @@ test('disabling showWhenIdle while in STANDBY_CHILL dismisses cleanly', () => {
   const r = sm.evaluate({ enabled: true, activeWorkCount: 0, idleMs: 310000, idleThresholdMs: 300000, showWhenIdle: false, nowMs: 5000 });
   assert.equal(r.mode, MODES.IDLE);
   assert.equal(r.exitedStandby, true);
+});
+
+test('soft wake debounce, capture hold, and Space pause prevent accidental dismissal when pressing F9 or Space', () => {
+  const sm = new StandbyStateMachine({ launchGraceMs: 1000, wakeupThresholdMs: 1200, wakeDebounceMs: 250 });
+  sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 300000, idleThresholdMs: 300000, nowMs: 1000 });
+  assert.equal(sm.mode, MODES.STANDBY_WORKING);
+
+  // First low-idle sample at t=5000 starts debounce window (does NOT exit yet -> F9 capture wins!)
+  const d1 = sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 20, idleThresholdMs: 300000, nowMs: 5000 });
+  assert.equal(d1.mode, MODES.STANDBY_WORKING);
+  assert.equal(d1.exitedStandby, false);
+
+  // F9 arrives at t=5010 -> extends hold by 4500ms -> resets wakePending!
+  sm.extendHold(4500, 5010);
+  const dHold = sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 50, idleThresholdMs: 300000, nowMs: 5400 });
+  assert.equal(dHold.mode, MODES.STANDBY_WORKING);
+  assert.equal(dHold.exitedStandby, false);
+
+  // Space pause holds indefinitely even past holdUntilMs
+  sm.setPaused(true, 9600);
+  const dPaused = sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 0, idleThresholdMs: 300000, nowMs: 20000 });
+  assert.equal(dPaused.mode, MODES.STANDBY_WORKING);
+
+  // Unpause -> after 1800ms grace + 250ms debounce -> wakes cleanly
+  sm.setPaused(false, 20000);
+  sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 50, idleThresholdMs: 300000, nowMs: 22000 });
+  const dWake = sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 50, idleThresholdMs: 300000, nowMs: 22300 });
+  assert.equal(dWake.mode, MODES.IDLE);
+  assert.equal(dWake.exitedStandby, true);
 });

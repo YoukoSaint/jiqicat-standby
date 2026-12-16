@@ -8,6 +8,7 @@ const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
   idleThresholdSec: 300,
   showWhenIdle: false,
+  captureShortcut: 'F9', // 'F9' | 'F8' | 'F10' | 'KeyS' | 'PrintScreen'
   speechMode: 'hybrid', // 'hybrid' | 'script' | 'ai'
   aiIntervalSec: 60,
   aiModel: 'flash_lite',
@@ -21,6 +22,7 @@ const DEFAULT_CONFIG = Object.freeze({
 
 const VALID_SPEECH_MODES = new Set(['hybrid', 'script', 'ai']);
 const VALID_AI_MODELS = new Set(['flash_lite', 'flash', 'pro']);
+const VALID_SHORTCUTS = new Set(['F9', 'F8', 'F10', 'KeyS', 'PrintScreen']);
 
 function clampNum(val, min, max, fallback) {
   const n = Number(val);
@@ -34,6 +36,7 @@ function sanitizeConfig(raw, base = DEFAULT_CONFIG) {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : base.enabled,
     idleThresholdSec: clampNum(src.idleThresholdSec, 3, 7200, base.idleThresholdSec),
     showWhenIdle: typeof src.showWhenIdle === 'boolean' ? src.showWhenIdle : base.showWhenIdle,
+    captureShortcut: VALID_SHORTCUTS.has(src.captureShortcut) ? src.captureShortcut : base.captureShortcut,
     speechMode: VALID_SPEECH_MODES.has(src.speechMode) ? src.speechMode : base.speechMode,
     aiIntervalSec: clampNum(src.aiIntervalSec, 20, 600, base.aiIntervalSec),
     aiModel: VALID_AI_MODELS.has(src.aiModel) ? src.aiModel : base.aiModel,

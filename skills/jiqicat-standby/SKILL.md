@@ -25,6 +25,7 @@ Sidecar 运行信息位于：
   - `enabled` (`boolean`)
   - `idleThresholdSec` (`number`，默认 `300`，可设 `10` 快速测试)
   - `showWhenIdle` (`boolean`，默认 `false`；设为 `true` 时即使没有 Antigravity 对话干活，键鼠空闲到时间也会弹出猫猫纯屏保)
+  - `captureShortcut` (`"F9"` | `"F8"` | `"F10"` | `"KeyS"` | `"PrintScreen"`，全屏截下雷霆语录高清图并复制剪贴板的快捷键，默认 `"F9"`)
   - `speechMode` (`"hybrid"` | `"script"` | `"ai"`)
   - `aiModel` (`"flash_lite"` | `"flash"` | `"pro"`)
   - `aiIntervalSec` (`number`，默认 `60`)

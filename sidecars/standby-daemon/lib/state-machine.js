@@ -8,17 +8,22 @@ const MODES = Object.freeze({
 });
 
 /**
- * Pure deterministic standby state machine.
+ * Pure deterministic standby state machine with soft-wake debounce,
+ * screenshot capture hold, and Space-to-pause freeze support.
  */
 class StandbyStateMachine {
   constructor(options = {}) {
     this.wakeupThresholdMs = options.wakeupThresholdMs ?? 1200;
     this.launchGraceMs = options.launchGraceMs ?? 2000;
     this.cooldownMs = options.cooldownMs ?? 3000;
+    this.wakeDebounceMs = options.wakeDebounceMs ?? 240;
 
     this.mode = MODES.IDLE;
     this.enteredStandbyAt = 0;
     this.cooldownUntilMs = 0;
+    this.holdUntilMs = 0;
+    this.wakePendingSinceMs = 0;
+    this.paused = false;
     this.manualPreview = false;
     this.previewMode = MODES.STANDBY_WORKING;
   }
@@ -28,13 +33,35 @@ class StandbyStateMachine {
       mode: this.mode,
       enteredStandbyAt: this.enteredStandbyAt,
       cooldownUntilMs: this.cooldownUntilMs,
+      holdUntilMs: this.holdUntilMs,
+      paused: this.paused,
       manualPreview: this.manualPreview,
       previewMode: this.previewMode,
     };
   }
 
+  extendHold(durationMs = 4500, nowMs = Date.now()) {
+    const target = nowMs + Math.max(500, Number(durationMs) || 4500);
+    if (target > this.holdUntilMs) this.holdUntilMs = target;
+    this.wakePendingSinceMs = 0;
+    return this.holdUntilMs;
+  }
+
+  setPaused(paused, nowMs = Date.now()) {
+    this.paused = Boolean(paused);
+    this.wakePendingSinceMs = 0;
+    if (!this.paused) {
+      // Short grace after unpausing so releasing Space doesn't immediately dismiss
+      this.extendHold(1800, nowMs);
+    }
+    return this.paused;
+  }
+
   startManualPreview(nowMs = Date.now(), previewMode = MODES.STANDBY_WORKING) {
     this.manualPreview = true;
+    this.paused = false;
+    this.wakePendingSinceMs = 0;
+    this.holdUntilMs = 0;
     const valid =
       previewMode === MODES.STANDBY_DONE || previewMode === MODES.STANDBY_CHILL
         ? previewMode
@@ -55,6 +82,9 @@ class StandbyStateMachine {
   dismiss(nowMs = Date.now()) {
     const prevMode = this.mode;
     this.manualPreview = false;
+    this.paused = false;
+    this.wakePendingSinceMs = 0;
+    this.holdUntilMs = 0;
     this.mode = MODES.IDLE;
     this.enteredStandbyAt = 0;
     this.cooldownUntilMs = nowMs + this.cooldownMs;
@@ -65,6 +95,25 @@ class StandbyStateMachine {
       exitedStandby: prevMode !== MODES.IDLE,
       becameDone: false,
     };
+  }
+
+  _shouldWakeOnInput(idleMs, nowMs) {
+    const inGrace = nowMs - this.enteredStandbyAt < this.launchGraceMs;
+    const inHold = nowMs < this.holdUntilMs;
+    if (inGrace || inHold || this.paused) {
+      this.wakePendingSinceMs = 0;
+      return false;
+    }
+    if (idleMs < this.wakeupThresholdMs) {
+      if (this.wakeDebounceMs <= 0) return true;
+      if (!this.wakePendingSinceMs) {
+        this.wakePendingSinceMs = nowMs;
+        return false;
+      }
+      return nowMs - this.wakePendingSinceMs >= this.wakeDebounceMs;
+    }
+    this.wakePendingSinceMs = 0;
+    return false;
   }
 
   evaluate({
@@ -78,11 +127,10 @@ class StandbyStateMachine {
   }) {
     const prevMode = this.mode;
     const inStandby = prevMode !== MODES.IDLE;
-    const inGrace = inStandby && nowMs - this.enteredStandbyAt < this.launchGraceMs;
 
-    // Manual preview stays active until user moves mouse/keyboard (past grace window) or calls dismiss()
+    // Manual preview stays active until user moves mouse/keyboard (past grace & debounce) or calls dismiss()
     if (this.manualPreview) {
-      if (!inGrace && idleMs < this.wakeupThresholdMs) {
+      if (this._shouldWakeOnInput(idleMs, nowMs)) {
         return this.dismiss(nowMs);
       }
       return {
@@ -112,6 +160,7 @@ class StandbyStateMachine {
         if (activeWorkCount > 0) {
           this.mode = MODES.STANDBY_WORKING;
           this.enteredStandbyAt = nowMs;
+          this.wakePendingSinceMs = 0;
           return {
             prevMode,
             mode: this.mode,
@@ -123,6 +172,7 @@ class StandbyStateMachine {
         if (showWhenIdle) {
           this.mode = MODES.STANDBY_CHILL;
           this.enteredStandbyAt = nowMs;
+          this.wakePendingSinceMs = 0;
           return {
             prevMode,
             mode: this.mode,
@@ -141,8 +191,8 @@ class StandbyStateMachine {
       };
     }
 
-    // Currently in STANDBY_WORKING / STANDBY_DONE / STANDBY_CHILL: wake up on user input once past launch grace
-    if (!inGrace && idleMs < this.wakeupThresholdMs) {
+    // Currently in STANDBY_WORKING / STANDBY_DONE / STANDBY_CHILL: soft wake on user input
+    if (this._shouldWakeOnInput(idleMs, nowMs)) {
       return this.dismiss(nowMs);
     }
 

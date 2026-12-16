@@ -62,6 +62,7 @@ function readJsonSafe(filePath, fallback = null) {
 }
 
 function getDataFiles(dataDir = resolveSharedDataDir()) {
+  const picturesDir = path.join(os.homedir(), 'Pictures', 'Antigravity-Jiqicat-Quotes');
   return {
     dataDir,
     serverInfoPath: path.join(dataDir, 'server_info.json'),
@@ -70,6 +71,9 @@ function getDataFiles(dataDir = resolveSharedDataDir()) {
     scriptsPath: path.join(dataDir, 'user_scripts.json'),
     chatterSessionPath: path.join(dataDir, 'chatter_session.json'),
     aiCachePath: path.join(dataDir, 'ai_speech_cache.json'),
+    quotesHistoryPath: path.join(dataDir, 'quotes_history.json'),
+    quotesDir: path.join(dataDir, 'quotes'),
+    picturesQuotesDir: picturesDir,
     kioskProfileDir: path.join(dataDir, 'edge-kiosk-profile'),
   };
 }

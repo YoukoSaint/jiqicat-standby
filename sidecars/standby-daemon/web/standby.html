@@ -42,7 +42,7 @@
         radial-gradient(48% 52% at 74% 38%, color-mix(in srgb, var(--accent-to) 20%, transparent) 0%, transparent 70%),
         radial-gradient(80% 70% at 50% 100%, color-mix(in srgb, var(--accent-from) 16%, transparent) 0%, transparent 65%),
         linear-gradient(160deg, #060711 0%, #0a0d1d 52%, #070812 100%);
-      transition: background 0.9s ease;
+      transition: background 1.1s ease, opacity 0.95s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     body.is-done .ambient-bg {
@@ -60,6 +60,7 @@
       height: 100%;
       z-index: 1;
       pointer-events: none;
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .app-shell {
@@ -70,6 +71,63 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      transition:
+        opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform, filter;
+    }
+
+    /* Soft Cinematic Enter Transition */
+    body.is-entering .ambient-bg,
+    body.is-entering #sparkle-canvas {
+      opacity: 0;
+    }
+
+    body.is-entering .app-shell {
+      opacity: 0;
+      transform: scale(1.024);
+      filter: blur(7px);
+    }
+
+    body.is-entering .top-bar {
+      opacity: 0;
+      transform: translateY(-14px);
+    }
+
+    body.is-entering .hero-card {
+      opacity: 0;
+      transform: translateY(18px) scale(0.975);
+    }
+
+    body.is-entering .marquee-bar {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+
+    /* Soft Dreamy Exit Transition on Mouse/Keyboard Wakeup */
+    body.is-exiting .ambient-bg,
+    body.is-exiting #sparkle-canvas {
+      opacity: 0;
+      transition: opacity 0.52s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    body.is-exiting .app-shell {
+      opacity: 0;
+      transform: scale(0.972);
+      filter: blur(9px);
+      transition:
+        opacity 0.52s cubic-bezier(0.4, 0, 0.2, 1),
+        transform 0.52s cubic-bezier(0.4, 0, 0.2, 1),
+        filter 0.52s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Clean spotless screenshot capture mode */
+    body.is-capturing .wakeup-hint,
+    body.is-capturing .capture-toast,
+    body.is-capturing .pause-pill {
+      opacity: 0 !important;
+      transition: none !important;
     }
 
     /* ================= TOP HUD BAR ================= */
@@ -80,6 +138,7 @@
       padding: clamp(16px, 2.4vh, 28px) clamp(20px, 3vw, 44px) 0;
       gap: 16px;
       flex-shrink: 0;
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.08s, transform 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.08s;
     }
 
     .top-left, .top-right {
@@ -326,7 +385,11 @@
       padding: clamp(24px, 3.6vh, 44px) clamp(28px, 3.6vw, 56px);
       gap: clamp(18px, 2.5vw, 40px);
       overflow: hidden;
-      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease, box-shadow 0.8s ease;
+      transition:
+        transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.85s ease;
     }
 
     body.is-done .hero-card {
@@ -339,12 +402,14 @@
 
     .hero-card.slide-out-left {
       opacity: 0;
-      transform: translateX(-56px) scale(0.975);
+      transform: translateX(-36px) scale(0.982);
+      filter: blur(4px);
     }
 
     .hero-card.slide-in-right {
       opacity: 0;
-      transform: translateX(56px) scale(0.975);
+      transform: translateX(36px) scale(0.982);
+      filter: blur(4px);
       transition: none;
     }
 
@@ -753,7 +818,7 @@
       letter-spacing: 0.02em;
     }
 
-    /* Subtle exit hint */
+    /* Subtle exit & shortcut hint */
     .wakeup-hint {
       position: fixed;
       right: 26px;
@@ -764,7 +829,7 @@
       background: rgba(10, 13, 24, 0.68);
       border: 1px solid rgba(255, 255, 255, 0.08);
       font-size: 12px;
-      color: rgba(148, 163, 184, 0.78);
+      color: rgba(148, 163, 184, 0.82);
       backdrop-filter: blur(8px);
       pointer-events: auto;
       cursor: pointer;
@@ -773,6 +838,72 @@
     .wakeup-hint:hover {
       color: #ffffff;
       border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .pause-pill {
+      position: fixed;
+      top: 86px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 8;
+      padding: 7px 18px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fde68a;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), 0 0 22px rgba(251, 191, 36, 0.2);
+      backdrop-filter: blur(12px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    .pause-pill.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .capture-toast {
+      position: fixed;
+      left: 50%;
+      bottom: 84px;
+      transform: translateX(-50%) translateY(14px);
+      z-index: 10;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: rgba(12, 18, 36, 0.92);
+      border: 1px solid color-mix(in srgb, var(--accent-to) 65%, white 15%);
+      color: #f8fafc;
+      font-size: 13.5px;
+      font-weight: 600;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 26px color-mix(in srgb, var(--accent-from) 32%, transparent);
+      backdrop-filter: blur(14px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+    .capture-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .shutter-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.32));
+      opacity: 0;
+    }
+    .shutter-flash.flash {
+      animation: shutterBloom 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes shutterBloom {
+      0% { opacity: 0.72; }
+      100% { opacity: 0; }
     }
 
     /* ================= BOTTOM MARQUEE BAR ================= */
@@ -785,6 +916,7 @@
       display: flex;
       align-items: center;
       overflow: hidden;
+      transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.12s, transform 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.12s;
     }
 
     .marquee-bar::before {
@@ -962,7 +1094,10 @@
       </section>
     </main>
 
-    <button class="wakeup-hint" id="wakeup-hint" type="button">按 Esc 或轻动键鼠退出待机</button>
+    <div class="pause-pill" id="pause-pill">⏸ 语录已定格 · 按 F9 截屏 · 再按 Space 继续</div>
+    <div class="capture-toast" id="capture-toast">📸 已截下雷霆语录</div>
+    <div class="shutter-flash" id="shutter-flash"></div>
+    <button class="wakeup-hint" id="wakeup-hint" type="button">F9 截下语录 · Space 定格 · Esc 或轻动键鼠柔和退出</button>
 
     <!-- Bottom Infinite Marquee -->
     <footer class="marquee-bar">
@@ -1019,8 +1154,24 @@
       let lineCursors = { carbon: 0, argon: 0, hydrogen: 0, neon: 0 };
       let typeTimer = null;
       let dismissing = false;
+      let isPaused = false;
+      let isCapturing = false;
+      let captureShortcut = 'F9';
+      let currentSpeechText = '';
+      let currentSpeechSource = 'script';
+      let captureToastTimer = null;
       const pageLoadedAt = performance.now();
       let initialMouse = null;
+
+      // Apply soft cinematic enter animation unless instant static snapshot mode is requested
+      if (qs.get('instantText') !== '1') {
+        document.body.classList.add('is-entering');
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            document.body.classList.remove('is-entering');
+          });
+        });
+      }
 
       // DOM refs
       const switcherEl = document.getElementById('cat-switcher');
@@ -1050,8 +1201,42 @@
       const peekRightBadge = document.getElementById('peek-right-badge');
       const marqueeTrack = document.getElementById('marquee-track');
       const wakeupHint = document.getElementById('wakeup-hint');
+      const pausePill = document.getElementById('pause-pill');
+      const captureToast = document.getElementById('capture-toast');
+      const shutterFlash = document.getElementById('shutter-flash');
 
       const RING_CIRCUMFERENCE = 2 * Math.PI * 18;
+      const SHORTCUT_LABELS = {
+        F9: 'F9',
+        F8: 'F8',
+        F10: 'F10',
+        KeyS: 'S',
+        PrintScreen: 'PrtSc',
+      };
+
+      function getShortcutLabel() {
+        return SHORTCUT_LABELS[captureShortcut] || 'F9';
+      }
+
+      function updateHintLabels() {
+        const keyLbl = getShortcutLabel();
+        wakeupHint.textContent = `${keyLbl} 截下语录 · Space 定格 · Esc 或轻动键鼠柔和退出`;
+        pausePill.textContent = `⏸ 语录已定格 · 按 ${keyLbl} 截屏 · 再按 Space 继续`;
+      }
+
+      function matchesCaptureShortcut(e) {
+        if (captureShortcut === 'KeyS') {
+          return e.code === 'KeyS' || (typeof e.key === 'string' && e.key.toLowerCase() === 's');
+        }
+        return e.code === captureShortcut || e.key === captureShortcut;
+      }
+
+      function showCaptureToast(msg) {
+        captureToast.textContent = msg;
+        captureToast.classList.add('show');
+        if (captureToastTimer) clearTimeout(captureToastTimer);
+        captureToastTimer = setTimeout(() => captureToast.classList.remove('show'), 3600);
+      }
 
       function authHeaders() {
         const h = { 'Content-Type': 'application/json' };
@@ -1059,29 +1244,115 @@
         return h;
       }
 
+      function beginSoftExit() {
+        document.body.classList.add('is-exiting');
+      }
+
       function dismissStandby() {
         if (dismissing) return;
         dismissing = true;
+        beginSoftExit();
         const url = `/api/dismiss${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ''}`;
         try {
           fetch(url, { method: 'POST', headers: authHeaders(), body: '{}', keepalive: true }).catch(() => {});
         } catch {}
       }
 
+      async function togglePause() {
+        isPaused = !isPaused;
+        pausePill.classList.toggle('show', isPaused);
+        if (!isPaused) slideStartedAt = performance.now();
+        const url = `/api/pause${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ''}`;
+        try {
+          await fetch(url, {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify({ paused: isPaused }),
+          });
+        } catch {}
+      }
+
+      async function captureThunderQuote() {
+        if (isCapturing || dismissing) return;
+        isCapturing = true;
+        const cat = cats[currentIdx] || DEFAULT_CATS[0];
+        // Finish typewriter immediately so screenshot never captures half a sentence!
+        if (typeTimer) {
+          clearInterval(typeTimer);
+          typeTimer = null;
+          speechTypedEl.textContent = currentSpeechText;
+        }
+        // Temporarily hide hints/toasts for a spotless full-screen capture
+        document.body.classList.add('is-capturing');
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+        const url = `/api/capture-quote${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ''}`;
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify({
+              catId: cat.id,
+              catName: cat.catName,
+              fullTitle: cat.fullTitle,
+              text: currentSpeechText || speechTypedEl.textContent,
+              source: currentSpeechSource,
+              mode: isDoneMode ? 'STANDBY_DONE' : isChillMode ? 'STANDBY_CHILL' : 'STANDBY_WORKING',
+              workspace: (liveState && liveState.activity && liveState.activity.primaryWorkspace) || 'Gemini workspace',
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          document.body.classList.remove('is-capturing');
+          shutterFlash.classList.remove('flash');
+          void shutterFlash.offsetWidth;
+          shutterFlash.classList.add('flash');
+          if (data && data.ok) {
+            const clipNote = data.record && data.record.copiedToClipboard ? '并已复制到剪贴板' : '';
+            showCaptureToast(`📸 已截下「${cat.catName}」雷霆语录${clipNote}！（已存入 Pictures）`);
+          } else {
+            showCaptureToast(`截屏失败：${(data && data.error) || '请稍后重试'}`);
+          }
+        } catch {
+          document.body.classList.remove('is-capturing');
+          showCaptureToast('截屏请求失败，请检查 Sidecar 服务状态');
+        } finally {
+          setTimeout(() => { isCapturing = false; }, 600);
+        }
+      }
+
       wakeupHint.addEventListener('click', dismissStandby);
 
+      const IGNORED_MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'NumLock']);
       window.addEventListener('keydown', (e) => {
+        if (matchesCaptureShortcut(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          captureThunderQuote();
+          return;
+        }
+        if (e.code === 'Space' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          togglePause();
+          return;
+        }
         if (e.key === 'Escape') {
+          e.preventDefault();
           dismissStandby();
           return;
         }
-        if (IS_FULLSCREEN && performance.now() - pageLoadedAt > 1800) {
+        if (IGNORED_MODIFIERS.has(e.key)) return;
+        if (IS_FULLSCREEN && !isPaused && !isCapturing && performance.now() - pageLoadedAt > 1800) {
           dismissStandby();
         }
       });
 
       if (IS_FULLSCREEN) {
         window.addEventListener('mousemove', (e) => {
+          if (isPaused || isCapturing) {
+            initialMouse = { x: e.clientX, y: e.clientY };
+            return;
+          }
           if (performance.now() - pageLoadedAt < 1800) {
             initialMouse = { x: e.clientX, y: e.clientY };
             return;
@@ -1091,10 +1362,10 @@
             return;
           }
           const dist = Math.hypot(e.clientX - initialMouse.x, e.clientY - initialMouse.y);
-          if (dist > 18) dismissStandby();
+          if (dist > 28) dismissStandby();
         });
         window.addEventListener('mousedown', () => {
-          if (performance.now() - pageLoadedAt > 1500) dismissStandby();
+          if (!isPaused && !isCapturing && performance.now() - pageLoadedAt > 1500) dismissStandby();
         });
       }
 
@@ -1200,6 +1471,8 @@
 
       function startTypewriter(fullText, source) {
         if (typeTimer) clearInterval(typeTimer);
+        currentSpeechText = fullText || '';
+        currentSpeechSource = source || 'script';
         if (source === 'ai') {
           speechSourceTag.textContent = '✨ AI 实时';
           speechSourceTag.className = 'speech-source-tag ai';
@@ -1279,7 +1552,7 @@
           heroCardEl.classList.add('slide-in-right');
           void heroCardEl.offsetWidth;
           heroCardEl.classList.remove('slide-in-right');
-        }, 240);
+        }, 300);
       }
 
       function syncModeAndMeta(state) {
@@ -1320,6 +1593,19 @@
         if (state.config && state.config.slideDurationSec) {
           slideDurationMs = Math.max(3, state.config.slideDurationSec) * 1000;
         }
+        if (state.config && state.config.captureShortcut && state.config.captureShortcut !== captureShortcut) {
+          captureShortcut = state.config.captureShortcut;
+          updateHintLabels();
+        }
+        if (state.exiting && !dismissing) {
+          dismissing = true;
+          beginSoftExit();
+        }
+        if (typeof state.paused === 'boolean' && state.paused !== isPaused) {
+          isPaused = state.paused;
+          pausePill.classList.toggle('show', isPaused);
+          if (!isPaused) slideStartedAt = performance.now();
+        }
 
         renderMarquee(isDoneMode, isChillMode);
 
@@ -1353,6 +1639,11 @@
 
       // Main animation loop (countdown ring + auto slide)
       function tickLoop(now) {
+        if (isPaused || isCapturing || dismissing) {
+          slideStartedAt = now - (slideDurationMs * 0.01);
+          requestAnimationFrame(tickLoop);
+          return;
+        }
         const elapsed = now - slideStartedAt;
         const progress = Math.min(1, elapsed / slideDurationMs);
         ringProgress.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - progress));

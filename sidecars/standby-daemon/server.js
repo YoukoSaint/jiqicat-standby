@@ -17,6 +17,7 @@ const { StandbyStateMachine, MODES } = require('./lib/state-machine');
 const { IdleMonitor } = require('./lib/idle-monitor');
 const { FullscreenWindowManager } = require('./lib/window-manager');
 const { SpeechEngine } = require('./lib/speech-engine');
+const { QuoteCaptureManager } = require('./lib/quote-capture');
 
 const CAT_PROFILES = [
   {
@@ -168,11 +169,26 @@ function createStandbyDaemon(options = {}) {
   });
   const stateMachine = new StandbyStateMachine(options.stateMachineOptions);
   const idleMonitor = options.idleMonitor || new IdleMonitor({ pollIntervalMs: 350 });
+  const exitTransitionMs =
+    options.exitTransitionMs !== undefined
+      ? options.exitTransitionMs
+      : options.dryRun
+        ? 0
+        : 560;
+
+  const quoteCapture =
+    options.quoteCapture ||
+    new QuoteCaptureManager(files, {
+      dryRun: Boolean(options.dryRun),
+      captureFn: options.captureFn,
+    });
 
   const sseClients = new Set();
   let server = null;
   let actualPort = requestedPort;
   let tickTimer = null;
+  let pendingCloseTimer = null;
+  let isExiting = false;
   let lastBroadcastDigest = '';
   let lastBroadcastAt = 0;
 
@@ -208,6 +224,8 @@ function createStandbyDaemon(options = {}) {
 
     return {
       mode: sm.mode,
+      exiting: isExiting,
+      paused: sm.paused,
       manualPreview: sm.manualPreview,
       idleMs: idleMonitor.getIdleMs(),
       idleThresholdMs: config.idleThresholdSec * 1000,
@@ -215,6 +233,7 @@ function createStandbyDaemon(options = {}) {
       activity,
       window: windowManager.getStatus(),
       ai: speechEngine.getAiStatus(),
+      quotes: quoteCapture.getQuotes(),
       cats: CAT_PROFILES,
       speechPools,
       workingSpeechPools,
@@ -229,11 +248,14 @@ function createStandbyDaemon(options = {}) {
     const snapshot = buildFullState();
     const digest = JSON.stringify({
       mode: snapshot.mode,
+      exiting: snapshot.exiting,
+      paused: snapshot.paused,
       activeCount: snapshot.activity.activeCount,
       primaryTool: snapshot.activity.primaryTool,
       primaryWorkspace: snapshot.activity.primaryWorkspace,
       config: snapshot.config,
       ai: snapshot.ai,
+      quoteCount: snapshot.quotes.items.length,
       winOpen: snapshot.window.isOpen,
     });
     const now = Date.now();
@@ -269,14 +291,40 @@ function createStandbyDaemon(options = {}) {
     return `http://${host}:${actualPort}/standby.html${qs ? `?${qs}` : ''}`;
   }
 
+  function cancelPendingClose() {
+    if (pendingCloseTimer) {
+      clearTimeout(pendingCloseTimer);
+      pendingCloseTimer = null;
+    }
+    isExiting = false;
+  }
+
+  function triggerSoftClose() {
+    if (pendingCloseTimer) return;
+    if (exitTransitionMs <= 0) {
+      isExiting = false;
+      windowManager.close().catch(() => {});
+      return;
+    }
+    isExiting = true;
+    broadcastState(true);
+    pendingCloseTimer = setTimeout(() => {
+      pendingCloseTimer = null;
+      isExiting = false;
+      windowManager.close().finally(() => broadcastState(true));
+    }, exitTransitionMs);
+    pendingCloseTimer.unref();
+  }
+
   function applyTransition(transition, activity) {
     if (transition.enteredStandby) {
+      cancelPendingClose();
       windowManager.open(getStandbyUrl('fullscreen=1'));
       if (stateMachine.mode === MODES.STANDBY_WORKING || stateMachine.mode === MODES.STANDBY_CHILL) {
         speechEngine.maybeRefreshAiSpeech(activity, { isChill: stateMachine.mode === MODES.STANDBY_CHILL }).catch(() => {});
       }
     } else if (transition.exitedStandby) {
-      windowManager.close().catch(() => {});
+      triggerSoftClose();
     }
     if (transition.prevMode !== transition.mode || transition.enteredStandby || transition.exitedStandby) {
       broadcastState(true);
@@ -409,6 +457,11 @@ function createStandbyDaemon(options = {}) {
         return;
       }
 
+      if (pathname === '/api/quotes') {
+        sendJson(res, quoteCapture.getQuotes());
+        return;
+      }
+
       if (pathname === '/api/stream') {
         res.socket?.setNoDelay?.(true);
         res.writeHead(200, {
@@ -472,10 +525,39 @@ function createStandbyDaemon(options = {}) {
       }
 
       if (pathname === '/api/preview/stop' || pathname === '/api/dismiss') {
+        const immediate = Boolean(body.immediate);
         const transition = stateMachine.dismiss(Date.now());
-        await windowManager.close();
+        if (immediate || exitTransitionMs <= 0) {
+          cancelPendingClose();
+          await windowManager.close();
+          broadcastState(true);
+        } else {
+          triggerSoftClose();
+        }
+        sendJson(res, { ok: true, mode: stateMachine.mode, exiting: isExiting, exited: transition.exitedStandby });
+        return;
+      }
+
+      if (pathname === '/api/capture-quote') {
+        // Hold standby open so pressing the shortcut never accidentally dismisses the screen
+        stateMachine.extendHold(5500, Date.now());
+        const result = await quoteCapture.capture(body);
         broadcastState(true);
-        sendJson(res, { ok: true, mode: stateMachine.mode, exited: transition.exitedStandby });
+        sendJson(res, result, result.ok ? 200 : 500);
+        return;
+      }
+
+      if (pathname === '/api/pause') {
+        const nextPaused = typeof body.paused === 'boolean' ? body.paused : !stateMachine.paused;
+        stateMachine.setPaused(nextPaused, Date.now());
+        broadcastState(true);
+        sendJson(res, { ok: true, paused: stateMachine.paused });
+        return;
+      }
+
+      if (pathname === '/api/quotes/open-folder') {
+        const resOpen = quoteCapture.openSaveFolder();
+        sendJson(res, resOpen);
         return;
       }
 
@@ -566,6 +648,7 @@ function createStandbyDaemon(options = {}) {
       clearInterval(tickTimer);
       tickTimer = null;
     }
+    cancelPendingClose();
     idleMonitor.stop();
     await windowManager.close();
 

@@ -525,7 +525,7 @@
           <div class="hint" id="speech-mode-hint">混合模式：每 60 秒用 flash_lite 结合当前干活上下文生成新台词，并与预设台本交替轮播。</div>
         </div>
 
-        <!-- Script pack & slide duration -->
+        <!-- Script pack, slide duration & capture shortcut -->
         <div class="stats-grid">
           <div class="field">
             <label class="lbl" for="select-pack">预设台本主题包</label>
@@ -535,6 +535,18 @@
             <label class="lbl" for="input-slide-sec">卡片切换周期（秒）</label>
             <input id="input-slide-sec" type="number" min="3" max="30" value="6" />
           </div>
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="select-shortcut">📸 雷霆语录一键截屏快捷键</label>
+          <select id="select-shortcut">
+            <option value="F9">F9（默认推荐 · 单手直拍不误触退出）</option>
+            <option value="F8">F8</option>
+            <option value="F10">F10</option>
+            <option value="KeyS">S 键</option>
+            <option value="PrintScreen">PrintScreen 键</option>
+          </select>
+          <div class="hint">全屏时按此快捷键立即无痕截取高清语录 PNG 并复制到剪贴板；按 <code>Space</code> 空格键可先定格当前语录防溜走。</div>
         </div>
 
         <!-- AI settings -->
@@ -581,6 +593,16 @@
       </div>
     </section>
 
+    <!-- Thunder Quotes Collection -->
+    <section class="card">
+      <div class="sec-head">
+        <span class="sec-title">⚡ 雷霆语录收藏夹（<span id="quotes-count">0</span>）</span>
+        <button class="btn chip" id="btn-open-quotes-dir" type="button">📂 打开截图文件夹</button>
+      </div>
+      <div class="hint" id="quotes-dir-hint" style="margin-bottom:8px;">全屏时按 F9 截取的猫猫语录会保存高清 PNG、自动复制到剪贴板，并记录在这里。</div>
+      <div class="conv-list" id="quotes-list"></div>
+    </section>
+
     <!-- Script Editor -->
     <section class="card">
       <div class="sec-head">
@@ -622,11 +644,15 @@
       const inputIdleSec = el('input-idle-sec');
       const inputSlideSec = el('input-slide-sec');
       const selectPack = el('select-pack');
+      const selectShortcut = el('select-shortcut');
       const selectAiModel = el('select-ai-model');
       const inputAiInterval = el('input-ai-interval');
       const inputAiStyle = el('input-ai-style');
       const speechModeHint = el('speech-mode-hint');
       const aiStatusText = el('ai-status-text');
+      const quotesCount = el('quotes-count');
+      const quotesDirHint = el('quotes-dir-hint');
+      const quotesList = el('quotes-list');
       const scriptsEditor = el('scripts-editor');
       const toastEl = el('toast');
 
@@ -731,6 +757,7 @@
         if (document.activeElement !== inputAiInterval) inputAiInterval.value = cfg.aiIntervalSec ?? 60;
         if (document.activeElement !== inputAiStyle) inputAiStyle.value = cfg.aiStylePrompt ?? '';
         selectAiModel.value = cfg.aiModel || 'flash_lite';
+        selectShortcut.value = cfg.captureShortcut || 'F9';
         if (selectPack.options.length > 0 && cfg.scriptPack) selectPack.value = cfg.scriptPack;
 
         document.querySelectorAll('[data-idle]').forEach((b) => {
@@ -751,6 +778,42 @@
         if (s.ai) {
           const ts = s.ai.generatedAt ? `（更新于 ${new Date(s.ai.generatedAt).toLocaleTimeString()}）` : '';
           aiStatusText.textContent = `${s.ai.message || '待命'}${ts}`;
+        }
+
+        if (s.quotes && Array.isArray(s.quotes.items)) {
+          const items = s.quotes.items;
+          quotesCount.textContent = String(items.length);
+          if (s.quotes.saveDir) {
+            quotesDirHint.textContent = `保存目录：${s.quotes.saveDir}（全屏按 ${cfg.captureShortcut === 'KeyS' ? 'S' : cfg.captureShortcut || 'F9'} 一键截屏并复制到剪贴板）`;
+          }
+          quotesList.innerHTML = '';
+          if (items.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'hint';
+            empty.textContent = '还没有收藏雷霆语录，待机全屏时按 F9（或先按 Space 定格再按 F9）即可截下！';
+            quotesList.appendChild(empty);
+          } else {
+            items.slice(0, 8).forEach((q) => {
+              const row = document.createElement('div');
+              row.className = 'conv-item';
+              const left = document.createElement('div');
+              left.className = 'left';
+              left.style.whiteSpace = 'normal';
+              const ts = q.capturedAt ? new Date(q.capturedAt).toLocaleTimeString() : '';
+              left.innerHTML = `<strong>${q.catName || q.catId}</strong> <span style="color:#94a3b8;font-size:11px;">${ts}</span><div style="margin-top:2px;color:#f1f5f9;">${q.text || ''}</div>`;
+              const copyBtn = document.createElement('button');
+              copyBtn.type = 'button';
+              copyBtn.className = 'btn chip';
+              copyBtn.textContent = '📋 复制';
+              copyBtn.addEventListener('click', () => {
+                const txt = `${q.catName || q.catId}：${q.text || ''}`;
+                navigator.clipboard?.writeText(txt).then(() => showToast('已复制语录文字')).catch(() => showToast(txt));
+              });
+              row.appendChild(left);
+              row.appendChild(copyBtn);
+              quotesList.appendChild(row);
+            });
+          }
         }
       }
 
@@ -808,7 +871,17 @@
       inputAiInterval.addEventListener('change', () => savePatch({ aiIntervalSec: Number(inputAiInterval.value) }));
       inputAiStyle.addEventListener('change', () => savePatch({ aiStylePrompt: inputAiStyle.value }));
       selectAiModel.addEventListener('change', () => savePatch({ aiModel: selectAiModel.value }));
+      selectShortcut.addEventListener('change', () => savePatch({ captureShortcut: selectShortcut.value }, `截屏快捷键已设为 ${selectShortcut.value === 'KeyS' ? 'S' : selectShortcut.value}`));
       selectPack.addEventListener('change', () => savePatch({ scriptPack: selectPack.value }, '已切换台本主题包'));
+
+      el('btn-open-quotes-dir').addEventListener('click', async () => {
+        try {
+          await apiPost('/api/quotes/open-folder', {});
+          showToast('已打开雷霆语录截图目录');
+        } catch (err) {
+          showToast(`打开失败：${err.message}`);
+        }
+      });
 
       document.querySelectorAll('#speech-mode-seg .seg-btn').forEach((b) => {
         b.addEventListener('click', () => savePatch({ speechMode: b.dataset.mode }, `已切换为「${b.textContent.trim()}」`));
