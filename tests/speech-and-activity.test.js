@@ -8,7 +8,8 @@ const path = require('node:path');
 
 const { getDataFiles, atomicWriteJson } = require('../sidecars/standby-daemon/lib/paths');
 const { ConfigStore } = require('../sidecars/standby-daemon/lib/config-store');
-const { ActivityStore } = require('../sidecars/standby-daemon/lib/activity-store');
+const { ActivityStore, inspectTranscriptTail } = require('../sidecars/standby-daemon/lib/activity-store');
+const { INTERNAL_CHATTER_MARKER } = require('../sidecars/standby-daemon/lib/paths');
 const {
   SpeechEngine,
   renderTemplate,
@@ -43,7 +44,7 @@ test('ActivityStore filters out internal chatter conversation ID and heals stale
   try {
     const files = getDataFiles(tmp);
     atomicWriteJson(files.chatterSessionPath, { conversationId: 'internal-chatter-id', archived: true });
-    const store = new ActivityStore(files, { staleTimeoutSec: 120 });
+    const store = new ActivityStore(files, { staleTimeoutSec: 120, brainDir: null });
 
     const now = 1000000;
     store.ingestHookEvent({
@@ -138,5 +139,72 @@ test('SpeechEngine generates AI lines via mocked agentapi + transcript.jsonl and
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
     fs.rmSync(fakeAppData, { recursive: true, force: true });
+  }
+});
+
+test('TranscriptScanner detects live running vs idle vs ask_question vs internal chatter transcripts', () => {
+  // Active tool call -> running
+  const rRun = inspectTranscriptTail(
+    JSON.stringify({ type: 'USER_INPUT', content: '重构路由模块' }) +
+      '\n' +
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        model: 'gemini-4-neon-xhigh',
+        tool_calls: [{ name: 'edit_file' }],
+      }),
+  );
+  assert.equal(rRun.running, true);
+  assert.equal(rRun.modelName, 'gemini-4-neon-xhigh');
+  assert.equal(rRun.lastTool, 'edit_file');
+
+  // Final answer without tool calls -> idle
+  const rIdle = inspectTranscriptTail(
+    JSON.stringify({ type: 'PLANNER_RESPONSE', status: 'DONE', model: 'gemini-4-carbon-high', content: '已完成！' }),
+  );
+  assert.equal(rIdle.running, false);
+
+  // Blocked waiting on ask_question -> idle
+  const rAsk = inspectTranscriptTail(
+    JSON.stringify({ type: 'PLANNER_RESPONSE', status: 'DONE', tool_calls: [{ name: 'ask_question' }] }),
+  );
+  assert.equal(rAsk.running, false);
+
+  // Internal chatter marker -> excluded
+  const rInternal = inspectTranscriptTail(
+    JSON.stringify({ type: 'USER_INPUT', content: `${INTERNAL_CHATTER_MARKER} 生成台词` }),
+  );
+  assert.equal(rInternal.internalChatter, true);
+  assert.equal(rInternal.running, false);
+
+  // Full scanTranscripts on temp brain dir
+  const tmpData = makeTempDir('jiqicat-scan-data-');
+  const tmpBrain = makeTempDir('jiqicat-scan-brain-');
+  try {
+    const files = getDataFiles(tmpData);
+    const activeLogDir = path.join(tmpBrain, 'conv-active-1', '.system_generated', 'logs');
+    fs.mkdirSync(activeLogDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(activeLogDir, 'transcript.jsonl'),
+      JSON.stringify({ type: 'PLANNER_RESPONSE', status: 'DONE', model: 'gemini-4-hydrogen-high', tool_calls: [{ name: 'run_command' }] }) + '\n',
+      'utf-8',
+    );
+    const idleLogDir = path.join(tmpBrain, 'conv-idle-2', '.system_generated', 'logs');
+    fs.mkdirSync(idleLogDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(idleLogDir, 'transcript.jsonl'),
+      JSON.stringify({ type: 'PLANNER_RESPONSE', status: 'DONE', content: '全搞定了' }) + '\n',
+      'utf-8',
+    );
+
+    const store = new ActivityStore(files, { brainDir: tmpBrain, staleTimeoutSec: 900 });
+    store.scanTranscripts(Date.now(), true);
+    const sum = store.getSummary();
+    assert.equal(sum.activeCount, 1);
+    assert.equal(sum.primaryModelCat, 'hydrogen');
+    assert.equal(sum.primaryTool, 'run_command');
+  } finally {
+    fs.rmSync(tmpData, { recursive: true, force: true });
+    fs.rmSync(tmpBrain, { recursive: true, force: true });
   }
 });

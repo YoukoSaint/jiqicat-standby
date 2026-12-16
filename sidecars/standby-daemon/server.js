@@ -164,6 +164,7 @@ function createStandbyDaemon(options = {}) {
   const configStore = new ConfigStore(files);
   const activityStore = new ActivityStore(files, {
     staleTimeoutSec: configStore.getConfig().staleTimeoutSec,
+    brainDir: options.brainDir,
   });
   const stateMachine = new StandbyStateMachine(options.stateMachineOptions);
   const idleMonitor = options.idleMonitor || new IdleMonitor({ pollIntervalMs: 350 });
@@ -199,7 +200,9 @@ function createStandbyDaemon(options = {}) {
     const activity = activityStore.getSummary(now);
     const sm = stateMachine.getSnapshot();
     const isDone = sm.mode === MODES.STANDBY_DONE;
-    const speechPools = speechEngine.getSpeechPools(activity, isDone);
+    const workingSpeechPools = speechEngine.getSpeechPools(activity, false);
+    const doneSpeechPools = speechEngine.getSpeechPools(activity, true);
+    const speechPools = isDone ? doneSpeechPools : workingSpeechPools;
 
     return {
       mode: sm.mode,
@@ -212,6 +215,8 @@ function createStandbyDaemon(options = {}) {
       ai: speechEngine.getAiStatus(),
       cats: CAT_PROFILES,
       speechPools,
+      workingSpeechPools,
+      doneSpeechPools,
       serverTime: now,
     };
   }
@@ -278,6 +283,7 @@ function createStandbyDaemon(options = {}) {
   function tick() {
     const now = Date.now();
     activityStore.reloadFromDisk(false);
+    activityStore.scanTranscripts(now, false);
     const cfg = configStore.getConfig();
     activityStore.setStaleTimeoutSec(cfg.staleTimeoutSec);
     const activity = activityStore.getSummary(now);

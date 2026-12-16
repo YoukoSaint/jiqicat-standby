@@ -922,9 +922,9 @@
           <div class="dialog-box">
             <div class="dialog-header">
               <div class="dialog-meta-left">
-                <span class="meta-item">🖥 This Computer</span>
-                <span class="meta-item" id="meta-workspace">📁 Gemini workspace</span>
-                <span class="meta-item" id="meta-branch">⎇ Local Checkout</span>
+                <span class="meta-item"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg><span>This Computer</span></span>
+                <span class="meta-item"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span id="meta-workspace">Gemini workspace</span></span>
+                <span class="meta-item"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg><span id="meta-branch">Local Checkout</span></span>
               </div>
               <div class="dialog-meta-right">
                 <span class="speech-source-tag" id="speech-source-tag">📜 台本</span>
@@ -1139,7 +1139,9 @@
       }
 
       function pickSpeechItem(catId) {
-        const pools = liveState && liveState.speechPools ? liveState.speechPools : null;
+        const pools = liveState
+          ? (isDoneMode ? (liveState.doneSpeechPools || liveState.speechPools) : (liveState.workingSpeechPools || liveState.speechPools))
+          : null;
         const pool = pools && Array.isArray(pools[catId]) && pools[catId].length > 0 ? pools[catId] : null;
         if (!pool) {
           const fallbacks = {
@@ -1250,19 +1252,19 @@
         const activeCount = state.activity ? state.activity.activeCount : 0;
         const wsName = (state.activity && state.activity.primaryWorkspace) || 'Gemini workspace';
 
-        metaWorkspace.textContent = `📁 ${wsName}`;
+        metaWorkspace.textContent = wsName;
         if (isDoneMode) {
           topStatusText.textContent = '已干完活 · READY';
           topRightPill.textContent = 'ALL TASKS COMPLETE · 动动键鼠返回';
           cardEyebrow.textContent = 'ALL MISSIONS COMPLETE // READY FOR REVIEW';
           dialogStateLabel.textContent = 'READY ✓';
-          metaBranch.textContent = '✓ All Done';
+          metaBranch.textContent = 'All Done';
         } else {
           topStatusText.textContent = activeCount > 1 ? `正在干活中 (${activeCount} 线程) · WORKING` : '正在干活中 · WORKING';
           topRightPill.textContent = 'VIBE CODING · 请勿打扰';
           cardEyebrow.textContent = 'GEMINI 4 SQUAD // ANTIGRAVITY AGENT';
           dialogStateLabel.textContent = 'WORKING';
-          metaBranch.textContent = activeCount > 0 ? `⎇ ${activeCount} Active · ${state.activity.elapsedLabel || '运行中'}` : '⎇ Local Checkout';
+          metaBranch.textContent = activeCount > 0 ? `${activeCount} Active · ${state.activity.elapsedLabel || '运行中'}` : 'Local Checkout';
         }
 
         if (state.config && state.config.slideDurationSec) {

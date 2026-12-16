@@ -27,6 +27,7 @@ test('E2E daemon + hook subprocess + token auth + idle trigger + done retention 
   const token = 'test-secret-token-123';
   const daemon = createStandbyDaemon({
     dataDir: tmpDir,
+    brainDir: null,
     port: 0,
     token,
     dryRun: true,

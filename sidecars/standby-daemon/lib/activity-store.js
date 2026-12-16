@@ -1,7 +1,14 @@
 'use strict';
 
 const fs = require('node:fs');
-const { atomicWriteJson, readJsonSafe } = require('./paths');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const {
+  INTERNAL_CHATTER_MARKER,
+  resolveAppDataDir,
+  atomicWriteJson,
+  readJsonSafe,
+} = require('./paths');
 
 const TOOL_LABELS = {
   run_command: '运行终端命令',
@@ -40,15 +47,219 @@ function formatElapsed(startedAt, nowMs = Date.now()) {
   return `${hr} 小时 ${m2} 分`;
 }
 
+function readTailUtf8(filePath, maxBytes = 24 * 1024) {
+  let fd = null;
+  try {
+    const stat = fs.statSync(filePath);
+    if (stat.size <= 0) return { text: '', mtimeMs: stat.mtimeMs };
+    const start = Math.max(0, stat.size - maxBytes);
+    const len = stat.size - start;
+    const buf = Buffer.allocUnsafe(len);
+    fd = fs.openSync(filePath, 'r');
+    fs.readSync(fd, buf, 0, len, start);
+    return { text: buf.toString('utf-8'), mtimeMs: stat.mtimeMs };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch {}
+    }
+  }
+}
+
+function inspectTranscriptTail(text) {
+  if (!text) return null;
+  if (text.includes(INTERNAL_CHATTER_MARKER)) {
+    return { internalChatter: true, running: false };
+  }
+  const lines = text.split(/\r?\n/);
+  const objs = [];
+  for (let i = lines.length - 1; i >= 0 && objs.length < 12; i--) {
+    const line = lines[i].trim();
+    if (!line || !line.startsWith('{')) continue;
+    try {
+      objs.push(JSON.parse(line));
+    } catch {}
+  }
+  if (objs.length === 0) return null;
+
+  const last = objs[0];
+  let modelName = '';
+  let lastTool = '';
+  let taskHint = '';
+
+  for (const o of objs) {
+    if (!modelName && typeof o.model === 'string' && o.model.trim()) {
+      modelName = o.model.trim();
+    }
+    if (!lastTool && Array.isArray(o.tool_calls) && o.tool_calls.length > 0) {
+      const firstTc = o.tool_calls[0];
+      if (firstTc && typeof firstTc.name === 'string') lastTool = firstTc.name;
+    }
+    if (!taskHint && o.type === 'USER_INPUT' && typeof o.content === 'string') {
+      const clean = o.content.replace(/\s+/g, ' ').trim();
+      if (clean && !clean.includes(INTERNAL_CHATTER_MARKER)) {
+        taskHint = clean.length > 48 ? `${clean.slice(0, 48)}…` : clean;
+      }
+    }
+  }
+
+  let running = false;
+  const statusUpper = String(last.status || '').toUpperCase();
+  if (statusUpper === 'ERROR' || statusUpper === 'CANCELLED' || statusUpper === 'CANCELED') {
+    running = false;
+  } else if (last.type === 'USER_INPUT' || last.type === 'GENERIC') {
+    running = true;
+  } else if (last.type === 'PLANNER_RESPONSE') {
+    const tcs = Array.isArray(last.tool_calls) ? last.tool_calls : [];
+    if (tcs.length > 0) {
+      const waitingOnUser = tcs.every((tc) => tc && tc.name === 'ask_question');
+      running = !waitingOnUser;
+    } else {
+      running = statusUpper === 'RUNNING' || statusUpper === 'PENDING';
+    }
+  }
+
+  return {
+    internalChatter: false,
+    running,
+    modelName,
+    lastTool,
+    taskHint,
+    lastType: last.type || '',
+  };
+}
+
 class ActivityStore {
   constructor(files, options = {}) {
     this.files = files;
     this.staleTimeoutMs = (options.staleTimeoutSec || 900) * 1000;
+    this.brainDir =
+      options.brainDir !== undefined
+        ? options.brainDir
+        : process.env.JIQICAT_BRAIN_DIR !== undefined
+          ? process.env.JIQICAT_BRAIN_DIR || null
+          : path.join(resolveAppDataDir(), 'brain');
     this.conversations = {};
+    this.workspaceCache = new Map();
+    this.workspaceInFlight = new Set();
     this.lastUpdatedAt = 0;
     this.lastDiskMtime = 0;
+    this.lastBrainScanAt = 0;
     this.simulatedActive = null; // Optional test/preview override
     this.reloadFromDisk(true);
+  }
+
+  _fetchWorkspaceNameAsync(convId) {
+    if (!convId || this.workspaceCache.has(convId) || this.workspaceInFlight.has(convId)) return;
+    const exeEnv = (process.env.ANTIGRAVITY_AGENTAPI_EXE || '').trim();
+    const file = exeEnv || 'agentapi';
+    const isDirect = !exeEnv || path.basename(exeEnv).toLowerCase().startsWith('agentapi');
+    const args = [...(isDirect ? [] : ['agentapi']), 'get-conversation-metadata', convId];
+
+    this.workspaceInFlight.add(convId);
+    execFile(file, args, { encoding: 'utf-8', timeout: 4000, windowsHide: true }, (err, stdout) => {
+      this.workspaceInFlight.delete(convId);
+      if (err) {
+        this.workspaceCache.set(convId, '');
+        return;
+      }
+      try {
+        const parsed = JSON.parse(String(stdout || '').trim() || '{}');
+        const uris =
+          parsed?.response?.conversationMetadata?.metadata?.workspaceUris ||
+          parsed?.conversationMetadata?.metadata?.workspaceUris ||
+          parsed?.metadata?.workspaceUris;
+        if (Array.isArray(uris) && uris.length > 0 && typeof uris[0] === 'string') {
+          let p = uris[0];
+          if (p.startsWith('file://')) {
+            p = decodeURIComponent(p.replace(/^file:\/\/\/?/i, ''));
+          }
+          const base = path.basename(p.replace(/[\\/]+$/, ''));
+          this.workspaceCache.set(convId, base || '');
+          return;
+        }
+      } catch {}
+      this.workspaceCache.set(convId, '');
+    });
+  }
+
+  scanTranscripts(nowMs = Date.now(), force = false) {
+    if (!this.brainDir) return;
+    if (!force && nowMs - this.lastBrainScanAt < 1500) return;
+    this.lastBrainScanAt = nowMs;
+
+    let entries;
+    try {
+      if (!fs.existsSync(this.brainDir)) return;
+      entries = fs.readdirSync(this.brainDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+
+    const chatterId = this.getChatterConversationId();
+    const freshWindowMs = Math.min(this.staleTimeoutMs, 20 * 60 * 1000);
+
+    for (const dirent of entries) {
+      if (!dirent.isDirectory() || dirent.name.startsWith('.')) continue;
+      const cid = dirent.name;
+      if (chatterId && cid === chatterId) continue;
+
+      const tPath = path.join(this.brainDir, cid, '.system_generated', 'logs', 'transcript.jsonl');
+      let stat;
+      try {
+        stat = fs.statSync(tPath);
+      } catch {
+        continue;
+      }
+
+      const existing = this.conversations[cid];
+      if (nowMs - stat.mtimeMs > freshWindowMs) {
+        if (existing && existing.status === 'running' && existing.source === 'transcript') {
+          existing.status = 'idle';
+          existing.updatedAt = nowMs;
+        }
+        continue;
+      }
+
+      // If an explicit Stop hook arrived after this transcript mtime, honor the Stop hook
+      if (existing && existing.lastEvent === 'Stop' && existing.updatedAt >= stat.mtimeMs) {
+        continue;
+      }
+
+      const tail = readTailUtf8(tPath);
+      if (!tail) continue;
+      const parsed = inspectTranscriptTail(tail.text);
+      if (!parsed || parsed.internalChatter) continue;
+
+      if (parsed.running) {
+        const cachedWs = this.workspaceCache.get(cid);
+        if (cachedWs === undefined && !(existing && existing.workspaceName && existing.workspaceName !== 'Antigravity workspace')) {
+          this._fetchWorkspaceNameAsync(cid);
+        }
+        const wsName =
+          (existing && existing.workspaceName && existing.workspaceName !== 'Antigravity workspace' ? existing.workspaceName : '') ||
+          cachedWs ||
+          'Antigravity workspace';
+
+        this.conversations[cid] = {
+          ...(existing || {}),
+          conversationId: cid,
+          status: 'running',
+          source: existing && existing.source === 'hook' ? 'hook' : 'transcript',
+          modelName: parsed.modelName || (existing && existing.modelName) || 'auto',
+          workspaceName: wsName,
+          taskHint: parsed.taskHint || (existing && existing.taskHint) || '',
+          lastTool: parsed.lastTool || (existing && existing.lastTool) || '',
+          transcriptPath: tPath,
+          startedAt: (existing && existing.status === 'running' && existing.startedAt) || stat.mtimeMs,
+          updatedAt: Math.max((existing && existing.updatedAt) || 0, stat.mtimeMs),
+        };
+      } else if (existing && existing.status === 'running' && stat.mtimeMs >= (existing.updatedAt || 0)) {
+        existing.status = 'idle';
+        existing.updatedAt = stat.mtimeMs;
+      }
+    }
   }
 
   setStaleTimeoutSec(sec) {
@@ -186,4 +397,5 @@ module.exports = {
   mapModelToCatId,
   formatToolLabel,
   formatElapsed,
+  inspectTranscriptTail,
 };
