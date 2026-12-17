@@ -17,12 +17,14 @@ class StandbyStateMachine {
     this.launchGraceMs = options.launchGraceMs ?? 2000;
     this.cooldownMs = options.cooldownMs ?? 3000;
     this.wakeDebounceMs = options.wakeDebounceMs ?? 240;
+    this.doneSettleMs = options.doneSettleMs ?? 8000;
 
     this.mode = MODES.IDLE;
     this.enteredStandbyAt = 0;
     this.cooldownUntilMs = 0;
     this.holdUntilMs = 0;
     this.wakePendingSinceMs = 0;
+    this.zeroWorkSinceMs = 0;
     this.paused = false;
     this.manualPreview = false;
     this.previewMode = MODES.STANDBY_WORKING;
@@ -84,6 +86,7 @@ class StandbyStateMachine {
     this.manualPreview = false;
     this.paused = false;
     this.wakePendingSinceMs = 0;
+    this.zeroWorkSinceMs = 0;
     this.holdUntilMs = 0;
     this.mode = MODES.IDLE;
     this.enteredStandbyAt = 0;
@@ -212,21 +215,49 @@ class StandbyStateMachine {
       }
     }
 
-    if (prevMode === MODES.STANDBY_WORKING && activeWorkCount === 0) {
-      if (autoCloseOnDone) {
-        return this.dismiss(nowMs);
+    if (prevMode === MODES.STANDBY_WORKING) {
+      if (activeWorkCount > 0) {
+        this.zeroWorkSinceMs = 0;
+      } else {
+        // Wait for full convergence (doneSettleMs) before announcing DONE so brief task/subagent handoffs never flicker!
+        if (this.doneSettleMs > 0) {
+          if (!this.zeroWorkSinceMs) {
+            this.zeroWorkSinceMs = nowMs;
+            return {
+              prevMode,
+              mode: this.mode,
+              enteredStandby: false,
+              exitedStandby: false,
+              becameDone: false,
+            };
+          }
+          if (nowMs - this.zeroWorkSinceMs < this.doneSettleMs) {
+            return {
+              prevMode,
+              mode: this.mode,
+              enteredStandby: false,
+              exitedStandby: false,
+              becameDone: false,
+            };
+          }
+        }
+        this.zeroWorkSinceMs = 0;
+        if (autoCloseOnDone) {
+          return this.dismiss(nowMs);
+        }
+        this.mode = MODES.STANDBY_DONE;
+        return {
+          prevMode,
+          mode: this.mode,
+          enteredStandby: false,
+          exitedStandby: false,
+          becameDone: true,
+        };
       }
-      this.mode = MODES.STANDBY_DONE;
-      return {
-        prevMode,
-        mode: this.mode,
-        enteredStandby: false,
-        exitedStandby: false,
-        becameDone: true,
-      };
     }
 
     if (prevMode === MODES.STANDBY_DONE && activeWorkCount > 0) {
+      this.zeroWorkSinceMs = 0;
       this.mode = MODES.STANDBY_WORKING;
       return {
         prevMode,

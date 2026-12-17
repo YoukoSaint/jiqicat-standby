@@ -31,7 +31,7 @@ test('stays IDLE if working but idle time is under 5 minutes', () => {
 });
 
 test('enters STANDBY_WORKING when working and idle >= 5 mins, then switches to STANDBY_DONE when work completes', () => {
-  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200, cooldownMs: 3000, wakeDebounceMs: 0 });
+  const sm = new StandbyStateMachine({ launchGraceMs: 2000, wakeupThresholdMs: 1200, cooldownMs: 3000, wakeDebounceMs: 0, doneSettleMs: 0 });
 
   // Enter standby at t=10000
   const r1 = sm.evaluate({
@@ -102,7 +102,7 @@ test('enters STANDBY_WORKING when working and idle >= 5 mins, then switches to S
 });
 
 test('autoCloseOnDone exits standby immediately when all work finishes if user enabled that option', () => {
-  const sm = new StandbyStateMachine();
+  const sm = new StandbyStateMachine({ doneSettleMs: 0 });
   sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 300000, idleThresholdMs: 300000, nowMs: 1000 });
   const r = sm.evaluate({
     enabled: true,
@@ -207,4 +207,29 @@ test('soft wake debounce, capture hold, and Space pause prevent accidental dismi
   const dWake = sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 50, idleThresholdMs: 300000, nowMs: 22300 });
   assert.equal(dWake.mode, MODES.IDLE);
   assert.equal(dWake.exitedStandby, true);
+});
+
+test('doneSettleMs prevents premature STANDBY_DONE flicker during brief terminal/subagent handoffs', () => {
+  const sm = new StandbyStateMachine({ launchGraceMs: 1000, doneSettleMs: 8000, wakeDebounceMs: 0 });
+  sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 300000, idleThresholdMs: 300000, nowMs: 1000 });
+  assert.equal(sm.mode, MODES.STANDBY_WORKING);
+
+  // Brief gap at t=10000 (0 active for 4 seconds while subagent hands off to parent) -> MUST stay STANDBY_WORKING!
+  const g1 = sm.evaluate({ enabled: true, activeWorkCount: 0, idleMs: 310000, idleThresholdMs: 300000, nowMs: 10000 });
+  assert.equal(g1.mode, MODES.STANDBY_WORKING);
+  const g2 = sm.evaluate({ enabled: true, activeWorkCount: 0, idleMs: 314000, idleThresholdMs: 300000, nowMs: 14000 });
+  assert.equal(g2.mode, MODES.STANDBY_WORKING);
+
+  // Work resumes at t=15000 -> resets convergence timer cleanly
+  const g3 = sm.evaluate({ enabled: true, activeWorkCount: 1, idleMs: 315000, idleThresholdMs: 300000, nowMs: 15000 });
+  assert.equal(g3.mode, MODES.STANDBY_WORKING);
+
+  // Truly finishes at t=20000 -> stays WORKING until 28000, then flips to STANDBY_DONE!
+  const f1 = sm.evaluate({ enabled: true, activeWorkCount: 0, idleMs: 320000, idleThresholdMs: 300000, nowMs: 20000 });
+  assert.equal(f1.mode, MODES.STANDBY_WORKING);
+  const f2 = sm.evaluate({ enabled: true, activeWorkCount: 0, idleMs: 327000, idleThresholdMs: 300000, nowMs: 27000 });
+  assert.equal(f2.mode, MODES.STANDBY_WORKING);
+  const f3 = sm.evaluate({ enabled: true, activeWorkCount: 0, idleMs: 328500, idleThresholdMs: 300000, nowMs: 28500 });
+  assert.equal(f3.mode, MODES.STANDBY_DONE);
+  assert.equal(f3.becameDone, true);
 });

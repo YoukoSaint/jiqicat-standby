@@ -273,3 +273,81 @@ test('screenshot roast engine produces instant peer/self roasts and upgrades via
     fs.rmSync(fakeAppData, { recursive: true, force: true });
   }
 });
+
+test('TranscriptScanner keeps conversation running during background terminal task and converges once finished', () => {
+  const runningBgTranscript = [
+    JSON.stringify({ step_index: 3437, type: 'PLANNER_RESPONSE', status: 'DONE', model: 'gemini-4-neon-xhigh', tool_calls: [{ name: 'run_command' }] }),
+    JSON.stringify({
+      step_index: 3438,
+      type: 'GENERIC',
+      status: 'RUNNING',
+      content: 'Tool is running as a background task with task id: conv-1/task-3438\nTask Description: python render.py',
+    }),
+    JSON.stringify({
+      step_index: 3439,
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      content: '正在通过终端后台渲染中，完成后会自动继续...',
+    }),
+  ].join('\n');
+
+  // Agent yielded turn without tool_calls, but task-3438 is STILL running in terminal -> MUST be running=true!
+  const mid = inspectTranscriptTail(runningBgTranscript);
+  assert.equal(mid.running, true);
+  assert.equal(mid.backgroundPending, true);
+  assert.deepEqual(mid.pendingBackgroundTasks, ['conv-1/task-3438']);
+
+  // Task finishes -> SYSTEM_MESSAGE arrives (agent waking up -> still running=true!)
+  const wakingTranscript =
+    runningBgTranscript +
+    '\n' +
+    JSON.stringify({
+      step_index: 3440,
+      type: 'SYSTEM_MESSAGE',
+      status: 'DONE',
+      content: 'sender=conv-1/task-3438 content=Task id "conv-1/task-3438" finished with result: exit code 0',
+    });
+  const waking = inspectTranscriptTail(wakingTranscript);
+  assert.equal(waking.running, true);
+  assert.equal(waking.backgroundPending, false);
+  assert.deepEqual(waking.pendingBackgroundTasks, []);
+
+  // Agent writes final summary reply -> NOW truly converged -> running=false!
+  const convergedTranscript =
+    wakingTranscript +
+    '\n' +
+    JSON.stringify({
+      step_index: 3441,
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      content: '全部渲染与导出已完成！',
+    });
+  const done = inspectTranscriptTail(convergedTranscript);
+  assert.equal(done.running, false);
+  assert.equal(done.backgroundPending, false);
+
+  // Verify ActivityStore transitions cleanly from transcript-running -> transcript-idle without getting stuck
+  const tmpData = makeTempDir('jiqicat-bg-data-');
+  const tmpBrain = makeTempDir('jiqicat-bg-brain-');
+  try {
+    const files = getDataFiles(tmpData);
+    const logDir = path.join(tmpBrain, 'conv-1', '.system_generated', 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const tFile = path.join(logDir, 'transcript.jsonl');
+
+    fs.writeFileSync(tFile, runningBgTranscript + '\n', 'utf-8');
+    const store = new ActivityStore(files, { brainDir: tmpBrain, staleTimeoutSec: 900 });
+    store.scanTranscripts(Date.now(), true);
+    assert.equal(store.getSummary().activeCount, 1);
+
+    // Advance mtime slightly when final converged transcript lands
+    fs.writeFileSync(tFile, convergedTranscript + '\n', 'utf-8');
+    const future = new Date(Date.now() + 2000);
+    fs.utimesSync(tFile, future, future);
+    store.scanTranscripts(Date.now() + 3000, true);
+    assert.equal(store.getSummary(Date.now() + 3000).activeCount, 0);
+  } finally {
+    fs.rmSync(tmpData, { recursive: true, force: true });
+    fs.rmSync(tmpBrain, { recursive: true, force: true });
+  }
+});

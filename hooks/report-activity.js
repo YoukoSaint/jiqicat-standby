@@ -90,7 +90,7 @@ async function archiveConversationIfPossible(conversationId) {
       conversationId,
       annotations: { archived: true },
     },
-    300,
+    1200,
   );
   return res.ok;
 }
@@ -206,22 +206,41 @@ async function main() {
         : prev.modelName || 'auto';
 
     let status = prev.status || 'idle';
+    let backgroundPending = Boolean(prev.backgroundPending);
+    let recordedEvent = hookEventName;
     if (hookEventName === 'PreInvocation' || hookEventName === 'PreToolUse' || hookEventName === 'PostToolUse') {
       status = 'running';
+      backgroundPending = false;
     } else if (hookEventName === 'Stop') {
-      status = 'idle';
+      const canceled = payload.terminationReason === 'USER_CANCELED';
+      if (payload.fullyIdle === false && !canceled) {
+        // Turn yielded while background terminal commands or subagents are still running!
+        status = 'running';
+        backgroundPending = true;
+        recordedEvent = 'StopWaitingBackground';
+      } else {
+        status = 'idle';
+        backgroundPending = false;
+        recordedEvent = 'Stop';
+      }
     } else if (hookEventName === 'SessionStart') {
       status = prev.status === 'running' ? 'running' : 'idle';
     }
 
+    const effectiveTool =
+      toolName || (backgroundPending ? prev.lastTool || 'run_command' : '');
+
     const entry = {
       conversationId,
       status,
+      source: 'hook',
+      backgroundPending,
+      fullyIdle: hookEventName === 'Stop' ? payload.fullyIdle !== false : false,
       modelName,
       workspaceName,
       taskHint,
-      lastTool: toolName,
-      lastEvent: hookEventName,
+      lastTool: effectiveTool,
+      lastEvent: recordedEvent,
       transcriptPath: typeof payload.transcriptPath === 'string' ? payload.transcriptPath : prev.transcriptPath || '',
       startedAt: status === 'running' ? (prev.status === 'running' && prev.startedAt ? prev.startedAt : now) : null,
       updatedAt: now,
@@ -250,7 +269,7 @@ async function main() {
               startedAt: (existing && existing.startedAt) || now,
               updatedAt: now,
             };
-          } else if (existing && existing.status === 'running') {
+          } else if (existing && existing.status === 'running' && !existing.backgroundPending) {
             existing.status = 'idle';
             existing.updatedAt = now;
           }

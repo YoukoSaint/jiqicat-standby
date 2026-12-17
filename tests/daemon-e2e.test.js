@@ -33,7 +33,7 @@ test('E2E daemon + hook subprocess + token auth + idle trigger + done retention 
     token,
     dryRun: true,
     tickIntervalMs: 5000,
-    stateMachineOptions: { launchGraceMs: 0, wakeupThresholdMs: 1200, cooldownMs: 500, wakeDebounceMs: 0 },
+    stateMachineOptions: { launchGraceMs: 0, wakeupThresholdMs: 1200, cooldownMs: 500, wakeDebounceMs: 0, doneSettleMs: 0 },
   });
 
   try {
@@ -114,7 +114,23 @@ test('E2E daemon + hook subprocess + token auth + idle trigger + done retention 
     assert.equal(st.mode, 'STANDBY_WORKING');
     assert.equal(st.window.isOpen, true);
 
-    // 3. Conversation finishes via Stop hook -> transitions to STANDBY_DONE while keeping fullscreen open
+    // 3. Stop hook with fullyIdle=false (background terminal command still running!) MUST stay STANDBY_WORKING!
+    const hookBgStop = runHookScript(
+      {
+        conversationId: 'real-conv-01',
+        hookEventName: 'Stop',
+        terminationReason: 'NO_TOOL_CALL',
+        fullyIdle: false,
+      },
+      { JIQICAT_DATA_DIR: tmpDir, ANTIGRAVITY_LS_ADDRESS: '', ANTIGRAVITY_CSRF_TOKEN: '' },
+    );
+    assert.equal(hookBgStop.status, 0);
+    daemon.tick();
+    st = daemon.buildFullState();
+    assert.equal(st.activity.activeCount, 1);
+    assert.equal(st.mode, 'STANDBY_WORKING');
+
+    // 3b. Conversation truly converges via Stop hook with fullyIdle=true -> transitions to STANDBY_DONE while keeping fullscreen open
     const hookStop = runHookScript(
       {
         conversationId: 'real-conv-01',

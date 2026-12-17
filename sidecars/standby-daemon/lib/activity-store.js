@@ -12,6 +12,7 @@ const {
 
 const TOOL_LABELS = {
   run_command: '运行终端命令',
+  background_task: '终端后台任务运行中',
   edit_file: '修改代码文件',
   write_file: '生成新文件',
   read_file: '深度阅读代码',
@@ -47,7 +48,7 @@ function formatElapsed(startedAt, nowMs = Date.now()) {
   return `${hr} 小时 ${m2} 分`;
 }
 
-function readTailUtf8(filePath, maxBytes = 24 * 1024) {
+function readTailUtf8(filePath, maxBytes = 64 * 1024) {
   let fd = null;
   try {
     const stat = fs.statSync(filePath);
@@ -70,25 +71,62 @@ function readTailUtf8(filePath, maxBytes = 24 * 1024) {
 function inspectTranscriptTail(text) {
   if (!text) return null;
   if (text.includes(INTERNAL_CHATTER_MARKER)) {
-    return { internalChatter: true, running: false };
+    return { internalChatter: true, running: false, pendingBackgroundTasks: [] };
   }
   const lines = text.split(/\r?\n/);
-  const objs = [];
-  for (let i = lines.length - 1; i >= 0 && objs.length < 12; i--) {
-    const line = lines[i].trim();
+  const chronological = [];
+  for (const raw of lines) {
+    const line = raw.trim();
     if (!line || !line.startsWith('{')) continue;
     try {
-      objs.push(JSON.parse(line));
+      chronological.push(JSON.parse(line));
     } catch {}
   }
-  if (objs.length === 0) return null;
+  if (chronological.length === 0) return null;
 
-  const last = objs[0];
+  // Track background tasks (e.g., long-running terminal commands) chronologically across the tail
+  const pendingBgTasks = new Set();
+  for (const o of chronological) {
+    const c = typeof o.content === 'string' ? o.content : '';
+    if (!c) continue;
+
+    if (c.includes('All your subagents and background tasks have been stopped')) {
+      pendingBgTasks.clear();
+      continue;
+    }
+
+    // Background task launched (run_command / workflow / etc.)
+    const bgMatches = c.matchAll(/Tool is running as a background task with task id:\s*([^\s"'<>]+)/g);
+    for (const m of bgMatches) {
+      if (m[1]) pendingBgTasks.add(m[1].trim());
+    }
+
+    // Background task finished / killed / failed notifications
+    const finMatches = c.matchAll(/Task id "([^"]+)"\s+(?:finished|exited|completed|killed|stopped|failed)/gi);
+    for (const m of finMatches) {
+      if (m[1]) pendingBgTasks.delete(m[1].trim());
+    }
+    const senderMatches = c.matchAll(/sender=([^\s]+)[^\n]*(?:finished|exited|completed|killed|stopped|failed)/gi);
+    for (const m of senderMatches) {
+      if (m[1]) pendingBgTasks.delete(m[1].trim());
+    }
+    const statusDoneMatches = c.matchAll(/Task:\s*([^\s]+)\s+Status:\s*(?:DONE|EXITED|KILLED|FAILED|STOPPED)/gi);
+    for (const m of statusDoneMatches) {
+      if (m[1]) pendingBgTasks.delete(m[1].trim());
+    }
+    const killedMatches = c.matchAll(/(?:Killed|Terminated)\s+task\s+"?([^\s"]+)"?/gi);
+    for (const m of killedMatches) {
+      if (m[1]) pendingBgTasks.delete(m[1].trim());
+    }
+  }
+
+  const recentObjs = chronological.slice(-16).reverse();
+  const last = recentObjs[0];
   let modelName = '';
   let lastTool = '';
   let taskHint = '';
 
-  for (const o of objs) {
+  for (const o of recentObjs) {
     if (!modelName && typeof o.model === 'string' && o.model.trim()) {
       modelName = o.model.trim();
     }
@@ -97,7 +135,7 @@ function inspectTranscriptTail(text) {
       if (firstTc && typeof firstTc.name === 'string') lastTool = firstTc.name;
     }
     if (!taskHint && o.type === 'USER_INPUT' && typeof o.content === 'string') {
-      const clean = o.content.replace(/\s+/g, ' ').trim();
+      const clean = o.content.replace(/<\/?USER_REQUEST>/g, '').replace(/\s+/g, ' ').trim();
       if (clean && !clean.includes(INTERNAL_CHATTER_MARKER)) {
         taskHint = clean.length > 48 ? `${clean.slice(0, 48)}…` : clean;
       }
@@ -108,8 +146,19 @@ function inspectTranscriptTail(text) {
   const statusUpper = String(last.status || '').toUpperCase();
   if (statusUpper === 'ERROR' || statusUpper === 'CANCELLED' || statusUpper === 'CANCELED') {
     running = false;
-  } else if (last.type === 'USER_INPUT' || last.type === 'GENERIC') {
+  } else if (pendingBgTasks.size > 0) {
+    // Even if the planner yielded its turn while waiting passively, background terminal tasks are STILL running!
     running = true;
+    if (!lastTool || lastTool === 'manage_task' || lastTool === 'update_focus') {
+      lastTool = 'background_task';
+    }
+  } else if (last.type === 'USER_INPUT' || last.type === 'GENERIC' || last.type === 'SYSTEM_MESSAGE') {
+    // SYSTEM_MESSAGE wakeup (e.g. task finished notification) means the agent is actively waking up to process results!
+    if (last.type === 'SYSTEM_MESSAGE' && typeof last.content === 'string' && last.content.includes('All your subagents and background tasks have been stopped')) {
+      running = false;
+    } else {
+      running = true;
+    }
   } else if (last.type === 'PLANNER_RESPONSE') {
     const tcs = Array.isArray(last.tool_calls) ? last.tool_calls : [];
     if (tcs.length > 0) {
@@ -123,6 +172,8 @@ function inspectTranscriptTail(text) {
   return {
     internalChatter: false,
     running,
+    backgroundPending: pendingBgTasks.size > 0,
+    pendingBackgroundTasks: Array.from(pendingBgTasks),
     modelName,
     lastTool,
     taskHint,
@@ -222,8 +273,14 @@ class ActivityStore {
         continue;
       }
 
-      // If an explicit Stop hook arrived after this transcript mtime, honor the Stop hook
-      if (existing && existing.lastEvent === 'Stop' && existing.updatedAt >= stat.mtimeMs) {
+      // Check if an explicit fully-idle Stop hook arrived after this transcript mtime
+      if (
+        existing &&
+        existing.lastEvent === 'Stop' &&
+        existing.fullyIdle !== false &&
+        !existing.backgroundPending &&
+        existing.updatedAt >= stat.mtimeMs
+      ) {
         continue;
       }
 
@@ -231,6 +288,27 @@ class ActivityStore {
       if (!tail) continue;
       const parsed = inspectTranscriptTail(tail.text);
       if (!parsed || parsed.internalChatter) continue;
+
+      // Also check active background task log files so long-running terminal commands stay fresh!
+      let latestTaskLogMtime = stat.mtimeMs;
+      if (parsed.pendingBackgroundTasks && parsed.pendingBackgroundTasks.length > 0) {
+        const tasksDir = path.join(this.brainDir, cid, '.system_generated', 'tasks');
+        for (const tid of parsed.pendingBackgroundTasks) {
+          const shortName = tid.split('/').pop();
+          if (!shortName) continue;
+          try {
+            const logStat = fs.statSync(path.join(tasksDir, `${shortName}.log`));
+            if (logStat.mtimeMs > latestTaskLogMtime) latestTaskLogMtime = logStat.mtimeMs;
+          } catch {}
+        }
+      }
+
+      const hookBackgroundNewer = Boolean(
+        existing &&
+          existing.source === 'hook' &&
+          existing.backgroundPending &&
+          (existing.updatedAt || 0) >= stat.mtimeMs,
+      );
 
       if (parsed.running) {
         const cachedWs = this.workspaceCache.get(cid);
@@ -247,16 +325,20 @@ class ActivityStore {
           conversationId: cid,
           status: 'running',
           source: existing && existing.source === 'hook' ? 'hook' : 'transcript',
+          backgroundPending: Boolean(parsed.backgroundPending || hookBackgroundNewer),
+          pendingBackgroundTasks: parsed.pendingBackgroundTasks || [],
           modelName: parsed.modelName || (existing && existing.modelName) || 'auto',
           workspaceName: wsName,
           taskHint: parsed.taskHint || (existing && existing.taskHint) || '',
           lastTool: parsed.lastTool || (existing && existing.lastTool) || '',
           transcriptPath: tPath,
           startedAt: (existing && existing.status === 'running' && existing.startedAt) || stat.mtimeMs,
-          updatedAt: Math.max((existing && existing.updatedAt) || 0, stat.mtimeMs),
+          updatedAt: Math.max((existing && existing.updatedAt) || 0, latestTaskLogMtime),
         };
-      } else if (existing && existing.status === 'running' && stat.mtimeMs >= (existing.updatedAt || 0)) {
+      } else if (existing && existing.status === 'running' && !hookBackgroundNewer && stat.mtimeMs >= (existing.updatedAt || 0)) {
         existing.status = 'idle';
+        existing.backgroundPending = false;
+        existing.pendingBackgroundTasks = [];
         existing.updatedAt = stat.mtimeMs;
       }
     }
@@ -343,7 +425,7 @@ class ActivityStore {
       if (!c || c.status !== 'running') continue;
       if (chatterId && c.conversationId === chatterId) continue;
 
-      // Self-heal stale entries whose transcript hasn't moved and no hook arrived within staleTimeoutMs
+      // Self-heal stale entries whose transcript and background task logs haven't moved within staleTimeoutMs
       let lastFresh = c.updatedAt || 0;
       if (c.transcriptPath) {
         try {
@@ -353,8 +435,21 @@ class ActivityStore {
           }
         } catch {}
       }
+      if (this.brainDir && Array.isArray(c.pendingBackgroundTasks) && c.pendingBackgroundTasks.length > 0) {
+        const tasksDir = path.join(this.brainDir, c.conversationId, '.system_generated', 'tasks');
+        for (const tid of c.pendingBackgroundTasks) {
+          const shortName = String(tid).split('/').pop();
+          if (!shortName) continue;
+          try {
+            const lm = fs.statSync(path.join(tasksDir, `${shortName}.log`)).mtimeMs;
+            if (lm > lastFresh) lastFresh = lm;
+          } catch {}
+        }
+      }
       if (nowMs - lastFresh > this.staleTimeoutMs) {
         c.status = 'idle';
+        c.backgroundPending = false;
+        c.pendingBackgroundTasks = [];
         continue;
       }
       active.push(c);
