@@ -890,84 +890,164 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* Live Screenshot-Caught Squad Roast Banner */
-    .roast-banner {
+    /* ================= BILIBILI / NICONICO SC SCROLLING DANMAKU ================= */
+    .danmaku-stage {
       position: fixed;
-      left: 50%;
-      bottom: 82px;
-      transform: translateX(-50%) translateY(18px) scale(0.97);
+      inset: 0;
       z-index: 9;
-      max-width: min(880px, 76vw);
+      pointer-events: none;
+      overflow: hidden;
+      transition: opacity 0.52s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    body.is-exiting .danmaku-stage {
+      opacity: 0;
+    }
+
+    body.is-danmaku-paused .sc-danmaku,
+    body.is-danmaku-paused .nico-danmaku {
+      animation-play-state: paused !important;
+    }
+
+    @keyframes danmakuGlide {
+      0% { transform: translate3d(104vw, 0, 0); }
+      100% { transform: translate3d(-118%, 0, 0); }
+    }
+
+    /* Bilibili-style SuperChat (SC) Scrolling Card */
+    .sc-danmaku {
+      position: absolute;
+      left: 0;
+      display: inline-flex;
+      flex-direction: column;
+      max-width: min(560px, 46vw);
+      min-width: 300px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1.5px solid var(--sc-border, rgba(251, 191, 36, 0.72));
+      box-shadow:
+        0 14px 34px rgba(0, 0, 0, 0.58),
+        0 0 26px var(--sc-glow, rgba(244, 63, 94, 0.34));
+      backdrop-filter: blur(14px);
+      will-change: transform;
+      animation: danmakuGlide var(--dm-dur, 14s) linear var(--dm-delay, 0s) forwards;
+      transform: translate3d(104vw, 0, 0);
+    }
+
+    .sc-danmaku.is-static {
+      animation: none;
+      transform: none;
+    }
+
+    .sc-head {
       display: flex;
       align-items: center;
-      gap: 14px;
-      padding: 11px 20px 11px 13px;
-      border-radius: 20px;
-      background: linear-gradient(135deg, rgba(24, 16, 44, 0.92), rgba(13, 18, 36, 0.92));
-      border: 1px solid rgba(251, 191, 36, 0.45);
-      box-shadow:
-        0 18px 46px rgba(0, 0, 0, 0.62),
-        0 0 32px rgba(244, 114, 182, 0.22),
-        inset 0 1px 0 rgba(255, 255, 255, 0.14);
-      backdrop-filter: blur(18px);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 12px 6px 8px;
+      background: linear-gradient(135deg, var(--sc-head-from, #e11d48), var(--sc-head-to, #f59e0b));
+      color: #ffffff;
     }
-    .roast-banner.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0) scale(1);
-    }
-    .roast-avatar {
-      width: 46px;
-      height: 46px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 2px solid rgba(251, 191, 36, 0.72);
-      box-shadow: 0 0 18px rgba(251, 191, 36, 0.32);
-      flex-shrink: 0;
-    }
-    .roast-body {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      min-width: 0;
-    }
-    .roast-meta {
+
+    .sc-head-left {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 11.5px;
+      min-width: 0;
+    }
+
+    .sc-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1.5px solid rgba(255, 255, 255, 0.88);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+
+    .sc-author {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    .sc-role-chip {
+      font-size: 10.5px;
       font-weight: 700;
-      letter-spacing: 0.04em;
-    }
-    .roast-badge {
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, rgba(251, 191, 36, 0.24), rgba(244, 114, 182, 0.24));
-      border: 1px solid rgba(251, 191, 36, 0.5);
-      color: #fde68a;
-    }
-    .roast-speaker { color: #f8fafc; }
-    .roast-src {
       padding: 1.5px 7px;
       border-radius: 999px;
-      font-size: 10.5px;
-      background: rgba(255, 255, 255, 0.08);
-      color: #cbd5e1;
+      background: rgba(0, 0, 0, 0.24);
+      color: #fffbeb;
+      white-space: nowrap;
     }
-    .roast-src.ai {
-      background: rgba(168, 85, 247, 0.28);
-      color: #e9d5ff;
-      border: 1px solid rgba(192, 132, 252, 0.5);
+
+    .sc-head-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
     }
-    .roast-text {
-      font-size: 15px;
-      font-weight: 500;
+
+    .sc-price {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.32);
+      color: #fef08a;
+      letter-spacing: 0.03em;
+    }
+
+    .sc-ai-pill {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
+    .sc-body {
+      padding: 8px 13px 9px;
+      background: var(--sc-body-bg, rgba(32, 12, 24, 0.88));
       color: #f8fafc;
-      line-height: 1.45;
-      transition: opacity 0.25s ease;
+      font-size: 14.5px;
+      font-weight: 600;
+      line-height: 1.42;
+      letter-spacing: 0.015em;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
     }
+
+    /* Classic Niconico / Bilibili Outlined Scrolling Text Danmaku */
+    .nico-danmaku {
+      position: absolute;
+      left: 0;
+      white-space: nowrap;
+      font-size: clamp(19px, 1.55vw, 24px);
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: var(--nico-color, #ffffff);
+      opacity: 0.94;
+      text-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.95),
+        1.5px 1.5px 0 rgba(0, 0, 0, 0.92),
+        -1.5px -1.5px 0 rgba(0, 0, 0, 0.92),
+        1.5px -1.5px 0 rgba(0, 0, 0, 0.92),
+        -1.5px 1.5px 0 rgba(0, 0, 0, 0.92);
+      will-change: transform;
+      animation: danmakuGlide var(--dm-dur, 10s) linear var(--dm-delay, 0s) forwards;
+      transform: translate3d(104vw, 0, 0);
+    }
+
+    .nico-danmaku.is-static {
+      animation: none;
+      transform: none;
+    }
+
     .speech-source-tag.roast {
       background: rgba(251, 191, 36, 0.2);
       color: #fde68a;
@@ -1180,17 +1260,7 @@
 
     <div class="pause-pill" id="pause-pill">⏸ 语录已定格 · 按 F9 截屏 · 再按 Space 继续</div>
     <div class="capture-toast" id="capture-toast">📸 已截下雷霆语录</div>
-    <div class="roast-banner" id="roast-banner" aria-live="polite">
-      <img class="roast-avatar" id="roast-avatar" src="/assets/mini_argon.png" alt="" />
-      <div class="roast-body">
-        <div class="roast-meta">
-          <span class="roast-badge">⚡ 抓包锐评</span>
-          <span class="roast-speaker" id="roast-speaker">氩氩猫</span>
-          <span class="roast-src" id="roast-src">💬 现场抓包</span>
-        </div>
-        <div class="roast-text" id="roast-text"></div>
-      </div>
-    </div>
+    <div class="danmaku-stage" id="danmaku-stage" aria-live="polite"></div>
     <div class="shutter-flash" id="shutter-flash"></div>
     <button class="wakeup-hint" id="wakeup-hint" type="button">F9 截下语录 · Space 定格 · Esc 或轻动键鼠柔和退出</button>
 
@@ -1299,15 +1369,105 @@
       const pausePill = document.getElementById('pause-pill');
       const captureToast = document.getElementById('capture-toast');
       const shutterFlash = document.getElementById('shutter-flash');
-      const roastBanner = document.getElementById('roast-banner');
-      const roastAvatar = document.getElementById('roast-avatar');
-      const roastSpeaker = document.getElementById('roast-speaker');
-      const roastSrc = document.getElementById('roast-src');
-      const roastText = document.getElementById('roast-text');
+      const danmakuStage = document.getElementById('danmaku-stage');
 
       let lastAppliedRoastKey = '';
-      let roastCycleTimer = null;
-      let roastHideTimer = null;
+
+      // Authentic Bilibili SuperChat tier color palettes per cat / red-faced target
+      const SC_THEMES = {
+        targetRed: {
+          price: 'SC ¥1000',
+          headFrom: '#e11d48',
+          headTo: '#f59e0b',
+          bodyBg: 'rgba(38, 12, 24, 0.90)',
+          border: 'rgba(251, 113, 133, 0.85)',
+          glow: 'rgba(225, 29, 72, 0.42)',
+        },
+        carbon: {
+          price: 'SC ¥300',
+          headFrom: '#7c3aed',
+          headTo: '#db2777',
+          bodyBg: 'rgba(24, 14, 42, 0.90)',
+          border: 'rgba(192, 132, 252, 0.78)',
+          glow: 'rgba(168, 85, 247, 0.38)',
+        },
+        argon: {
+          price: 'SC ¥200',
+          headFrom: '#4f46e5',
+          headTo: '#0284c7',
+          bodyBg: 'rgba(14, 20, 44, 0.90)',
+          border: 'rgba(129, 140, 248, 0.78)',
+          glow: 'rgba(99, 102, 241, 0.36)',
+        },
+        hydrogen: {
+          price: 'SC ¥100',
+          headFrom: '#0891b2',
+          headTo: '#10b981',
+          bodyBg: 'rgba(10, 30, 36, 0.90)',
+          border: 'rgba(56, 189, 248, 0.78)',
+          glow: 'rgba(14, 165, 233, 0.35)',
+        },
+        neon: {
+          price: 'SC ¥500',
+          headFrom: '#2563eb',
+          headTo: '#ec4899',
+          bodyBg: 'rgba(20, 16, 44, 0.90)',
+          border: 'rgba(244, 114, 182, 0.82)',
+          glow: 'rgba(236, 72, 153, 0.38)',
+        },
+      };
+
+      function spawnScDanmaku({ cat, text, isSelf, isAi, topVh, delaySec, durationSec, staticLeftVw }) {
+        const theme = isSelf ? SC_THEMES.targetRed : (SC_THEMES[cat.id] || SC_THEMES.carbon);
+        const card = document.createElement('div');
+        card.className = staticLeftVw !== undefined ? 'sc-danmaku is-static' : 'sc-danmaku';
+        card.style.top = `${topVh}vh`;
+        card.style.setProperty('--sc-head-from', theme.headFrom);
+        card.style.setProperty('--sc-head-to', theme.headTo);
+        card.style.setProperty('--sc-body-bg', theme.bodyBg);
+        card.style.setProperty('--sc-border', theme.border);
+        card.style.setProperty('--sc-glow', theme.glow);
+        card.style.setProperty('--dm-dur', `${durationSec}s`);
+        card.style.setProperty('--dm-delay', `${delaySec}s`);
+        if (staticLeftVw !== undefined) {
+          card.style.left = `${staticLeftVw}vw`;
+        }
+
+        const roleLabel = isSelf ? '本人红温急眼' : '抓包补刀';
+        const aiTag = isAi ? '<span class="sc-ai-pill">✨ AI</span>' : '';
+        card.innerHTML =
+          `<div class="sc-head">` +
+            `<div class="sc-head-left">` +
+              `<img class="sc-avatar" src="${cat.mini}" alt="" />` +
+              `<span class="sc-author">${cat.catName}</span>` +
+              `<span class="sc-role-chip">${roleLabel}</span>` +
+            `</div>` +
+            `<div class="sc-head-right">${aiTag}<span class="sc-price">${theme.price}</span></div>` +
+          `</div>` +
+          `<div class="sc-body"></div>`;
+        card.querySelector('.sc-body').textContent = text;
+
+        if (staticLeftVw === undefined) {
+          card.addEventListener('animationend', () => card.remove());
+        }
+        danmakuStage.appendChild(card);
+      }
+
+      function spawnNicoDanmaku({ text, color, topVh, delaySec, durationSec, staticLeftVw }) {
+        const el = document.createElement('div');
+        el.className = staticLeftVw !== undefined ? 'nico-danmaku is-static' : 'nico-danmaku';
+        el.textContent = text;
+        el.style.top = `${topVh}vh`;
+        el.style.setProperty('--nico-color', color || '#ffffff');
+        el.style.setProperty('--dm-dur', `${durationSec}s`);
+        el.style.setProperty('--dm-delay', `${delaySec}s`);
+        if (staticLeftVw !== undefined) {
+          el.style.left = `${staticLeftVw}vw`;
+        } else {
+          el.addEventListener('animationend', () => el.remove());
+        }
+        danmakuStage.appendChild(el);
+      }
 
       function presentRoastReaction(roast, interruptDialog = true) {
         if (!roast || !roast.lines) return;
@@ -1316,61 +1476,73 @@
         lastAppliedRoastKey = roastKey;
 
         const isAiRoast = roast.source === 'ai';
+        const isStaticSnap = qs.get('instantText') === '1';
         const curCat = cats[currentIdx] || DEFAULT_CATS[0];
+        const targetName = roast.targetCatName || '极其猫';
+        const keyLbl = getShortcutLabel();
 
         // 1. Immediately let the currently displayed cat react in the main dialog box!
         if (interruptDialog && roast.lines[curCat.id]) {
           startTypewriter(roast.lines[curCat.id], isAiRoast ? 'ai' : 'roast');
         }
 
-        // 2. Build peer squad roast queue for the floating roast banner
-        const peerOrder = cats.filter((c) => c.id !== curCat.id);
-        peerOrder.push(curCat);
-        const queue = peerOrder
-          .map((c) => ({ cat: c, text: roast.lines[c.id] }))
-          .filter((item) => Boolean(item.text));
-        if (queue.length === 0) return;
+        // 2. Launch 4 Bilibili-style SC scrolling cards across non-overlapping top & bottom lanes!
+        const order = [
+          ...cats.filter((c) => c.id === roast.targetCatId),
+          ...cats.filter((c) => c.id !== roast.targetCatId),
+        ];
+        const scLanes = [8.8, 72.2, 18.8, 81.8];
+        const staticLefts = [58, 12, 8, 56];
 
-        if (roastCycleTimer) clearInterval(roastCycleTimer);
-        if (roastHideTimer) clearTimeout(roastHideTimer);
+        order.forEach((cat, idx) => {
+          const text = roast.lines[cat.id];
+          if (!text) return;
+          spawnScDanmaku({
+            cat,
+            text,
+            isSelf: cat.id === roast.targetCatId,
+            isAi: isAiRoast,
+            topVh: scLanes[idx % scLanes.length],
+            delaySec: idx * 1.45,
+            durationSec: 13.5 + (idx % 3) * 1.3,
+            staticLeftVw: isStaticSnap ? staticLefts[idx % staticLefts.length] : undefined,
+          });
+        });
 
-        let qIdx = 0;
-        const showSlot = (idx) => {
-          const slot = queue[idx % queue.length];
-          roastAvatar.src = slot.cat.mini;
-          const isSelf = slot.cat.id === roast.targetCatId;
-          roastSpeaker.textContent = isSelf
-            ? `${slot.cat.catName}（本人红温回应）`
-            : `${slot.cat.catName} 锐评 ${roast.targetCatName || '队友'} & 主人`;
-          roastSrc.textContent = isAiRoast ? '✨ AI 实时锐评' : '💬 现场抓包';
-          roastSrc.className = isAiRoast ? 'roast-src ai' : 'roast-src';
-          if (idx === 0) {
-            roastText.textContent = slot.text;
-            roastText.style.opacity = '1';
-          } else {
-            roastText.style.opacity = '0';
-            setTimeout(() => {
-              roastText.textContent = slot.text;
-              roastText.style.opacity = '1';
-            }, 120);
-          }
-          roastBanner.classList.add('show');
-        };
+        // 3. Intersperse classic Bilibili / Niconico outlined crowd danmaku!
+        const nicoLines = isAiRoast
+          ? [
+              { text: `✨ AI 毒舌锐评 SC 空降弹幕池！！`, color: '#e9d5ff', topVh: 14.5, delay: 0.2, dur: 9.2, sLeft: 18 },
+              { text: `草，${targetName}被队友和 AI 联手公开处刑 23333`, color: '#fde047', topVh: 66.8, delay: 1.3, dur: 10.2, sLeft: 62 },
+              { text: `这波锐评含金量拉满，建议再按一次 ${keyLbl} 套娃截屏！`, color: '#38bdf8', topVh: 28.5, delay: 2.8, dur: 10.8, sLeft: 66 },
+            ]
+          : [
+              { text: `前方高能！！主人按 ${keyLbl} 偷拍被抓个正着！！`, color: '#fde047', topVh: 14.5, delay: 0.15, dur: 9.0, sLeft: 10 },
+              { text: `草，${targetName}当场红温了哈哈哈哈 233333`, color: '#ffffff', topVh: 66.8, delay: 0.9, dur: 9.8, sLeft: 64 },
+              { text: `典中典雷霆语录，已光速入库剪贴板黑历史`, color: '#f472b6', topVh: 28.5, delay: 2.1, dur: 10.6, sLeft: 67 },
+              {
+                text:
+                  roast.captureCount >= 2
+                    ? `已经第 ${roast.captureCount} 次连环抓拍了！主人你是懂集邮的！`
+                    : `awsl 主人手速居然比氢氢猫还快`,
+                color: '#6ee7b7',
+                topVh: 89.2,
+                delay: 3.3,
+                dur: 10.0,
+                sLeft: 26,
+              },
+            ];
 
-        showSlot(0);
-        roastCycleTimer = setInterval(() => {
-          qIdx += 1;
-          if (qIdx >= queue.length) {
-            clearInterval(roastCycleTimer);
-            roastCycleTimer = null;
-            return;
-          }
-          showSlot(qIdx);
-        }, 4200);
-
-        roastHideTimer = setTimeout(() => {
-          roastBanner.classList.remove('show');
-        }, queue.length * 4200 + 2600);
+        nicoLines.forEach((n) => {
+          spawnNicoDanmaku({
+            text: n.text,
+            color: n.color,
+            topVh: n.topVh,
+            delaySec: n.delay,
+            durationSec: n.dur,
+            staticLeftVw: isStaticSnap ? n.sLeft : undefined,
+          });
+        });
       }
 
       const RING_CIRCUMFERENCE = 2 * Math.PI * 18;
@@ -1429,6 +1601,7 @@
       async function togglePause() {
         isPaused = !isPaused;
         pausePill.classList.toggle('show', isPaused);
+        document.body.classList.toggle('is-danmaku-paused', isPaused);
         if (!isPaused) slideStartedAt = performance.now();
         const url = `/api/pause${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ''}`;
         try {
@@ -1778,6 +1951,7 @@
         if (typeof state.paused === 'boolean' && state.paused !== isPaused) {
           isPaused = state.paused;
           pausePill.classList.toggle('show', isPaused);
+          document.body.classList.toggle('is-danmaku-paused', isPaused);
           if (!isPaused) slideStartedAt = performance.now();
         }
         if (state.latestRoast && Date.now() - (state.latestRoast.updatedAt || 0) < 25000) {

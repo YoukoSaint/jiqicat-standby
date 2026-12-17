@@ -11,10 +11,13 @@
 ### 1. 全屏待机 · 干活态（WORKING）
 ![干活态全屏待机预览](docs/preview-working.png)
 
-### 2. 全屏待机 · 全部完工庆祝态（READY）
+### 2. 全屏待机 · 抓包锐评（Bilibili / Niconico SC 滚动弹幕）
+![抓包锐评 SC 滚动弹幕预览](docs/preview-sc-danmaku.png)
+
+### 3. 全屏待机 · 全部完工庆祝态（READY）
 ![完工态全屏待机预览](docs/preview-done.png)
 
-### 3. Antigravity 侧边栏控制面板（Sidecar AUX_PANE）
+### 4. Antigravity 侧边栏控制面板（Sidecar AUX_PANE）
 ![侧边栏控制面板预览](docs/preview-control.png)
 
 ---
@@ -24,7 +27,7 @@
 - **任意对话活跃双保险监测**：同时结合 Antigravity 全局生命周期 `hooks.json`（`SessionStart` / `PreInvocation` / `PreToolUse` / `PostToolUse` / `Stop`）与轻量 `transcript.jsonl` 尾部状态扫描，自动识别活跃工作区、模型与工具动作，同时过滤等待人类输入的 `ask_question` 和插件自身后台台词会话（杜绝自触发死循环）。
 - **Windows 原生键鼠空闲检测**：通过 Win32 `GetLastInputInfo` 轻量轮询系统空闲毫秒数（不安装全局键盘钩子、不记录任何键鼠内容）。
 - **无边框全屏展示 & 柔和进出过渡**：使用独立隔离 `--user-data-dir` 的 Microsoft Edge Kiosk 模式渲染 60fps 全屏动画，绝不碰日常浏览器标签页；切入采用 `0.9s` 柔光景深展开动画，碰触键鼠唤醒后先柔和缓冲并播放 `520ms` 渐隐微缩过渡再关闭窗口，告别生硬闪退。
-- **雷霆语录一键截屏（默认 `F9`）+ `Space` 定格 + 猫猫当场抓包锐评**：看到极其猫说出爆笑雷霆语录时，按 **`F9`**（面板可改 `F8`/`F10`/`S`/`PrintScreen`）不会触发退出，而是自动无痕截取高清 PNG 存至 `Pictures\Antigravity-Jiqicat-Quotes\`、**自动复制到剪贴板**；同时**极其猫小队会立刻发现你偷拍了**——被拍的猫猫当场红温/得意回应，其余猫猫弹出 **「⚡ 抓包锐评」** 轮流吐槽你的偷拍行为与原话（混合/AI 模式下还会由 `flash_lite` 实时现编深度毒舌锐评并同步记入控制面板收藏夹！）；按 **`Space`** 可先定格暂停轮播，从容截屏。
+- **雷霆语录一键截屏（默认 `F9`）+ `Space` 定格 + Bilibili/Niconico 风格 SC 滚动弹幕抓包锐评**：看到极其猫说出爆笑雷霆语录时，按 **`F9`**（面板可改 `F8`/`F10`/`S`/`PrintScreen`）不会触发退出，而是自动无痕截取高清 PNG 存至 `Pictures\Antigravity-Jiqicat-Quotes\`、**自动复制到剪贴板**；同时**极其猫小队会立刻发现你偷拍了**——屏幕上下多弹道立刻刷出 **B 站风格 SC 醒目留言滚动弹幕卡（被拍猫猫自带红金 `SC ¥1000` 急眼回应！）+ Niconico 风粗体描边吐槽弹幕**，混合/AI 模式下几秒后还会空降第二波 **`✨ AI SC`** 专属毒舌锐评弹幕并存档到收藏夹；按 **`Space`** 可一键定格轮播与弹幕！
 - **完工自动保留提示**：挂机离开期间若所有 Antigravity 对话干完活，自动切为翠绿流金「🎉 已干完活 · READY」庆祝画面并保持全屏，走回工位一眼就知道已完工（也可在面板开启完工自动关闭）。
 - **可选「无任务纯屏保模式」开关**：控制面板内置 **「🐾 没干活时也让猫猫顶屏幕上」** 开关——关闭时仅在有 Antigravity 干活时弹出；开启后即便当前无任务，键鼠空闲到时间猫猫也会上屏值班闲聊，一旦有新对话开工自动无缝切入干活态。
 - **对话框极其猫台词 · 混合双模式**：
